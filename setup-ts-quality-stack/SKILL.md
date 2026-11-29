@@ -222,3 +222,30 @@ and watch it pass. The skill is finished only when all of them have been observe
 
 **Done when:** every probe above was observed failing for the right reason, every temporary change is reverted,
 and `check:fast` passes cleanly.
+
+## Formal verification of high-impact guarantees
+
+Read the consumer's verification map for every change. Select every invariant whose implementation, callers,
+runtime assumptions, or verification changed, including indirect effects of the diff. Add an entry when the
+change introduces a new high-impact guarantee. Record the selection and rationale in the PR.
+
+For a new entry, invoke pstack's
+[`/create-formal-verification-skill`](https://github.com/cursor/plugins/tree/main/pstack/skills/create-formal-verification-skill)
+in the consumer, naming the guarantee and its code. Where pstack is unavailable as a plugin, follow the
+[generator's SKILL.md](https://raw.githubusercontent.com/cursor/plugins/main/pstack/skills/create-formal-verification-skill/SKILL.md)
+as an agent workflow. Choose a verification tool for the property and keep the generated skill and a versioned
+verification command in the project. Link the skill from the map's formal verification section. Record the
+property, code paths and symbols, assumptions and bounds, and the code revision at which they were checked.
+
+For greenfield, the scaffold includes [the allocation invariant](./templates/scaffold/docs/formal-verification.md#allocation-conservation)
+and its [project-local skill](./templates/scaffold/.agents/skills/verify-allocation/SKILL.md).
+Follow them with the installed consumer and use its first verified commit as the sync revision. For retrofit,
+generate a skill for the consumer's own guarantee and link it from its map.
+
+Run the documented command before review. For a new invariant, change the real implementation in a scratch copy
+to violate the guarantee, confirm that the same command fails with a relevant counterexample, then restore the
+implementation and rerun. Attach the revision, command, expected and observed results, and mutation diff to the
+review evidence. After later implementation or assumption changes, review correspondence with the code, rerun
+the applicable check and refresh the evidence. Use pstack's
+[`/maintain-formal-verification-skill`](https://github.com/cursor/plugins/tree/main/pstack/skills/maintain-formal-verification-skill)
+when changes landed without that review.
