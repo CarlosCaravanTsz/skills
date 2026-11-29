@@ -32,7 +32,7 @@ every remaining usage.
   `bun run review:ready full` when integration applies. Pass a PR number or URL to select a PR
   explicitly. The command verifies a clean worktree and checks that its commit matches the published
   PR head before marking the draft ready. It requires `full` for code, for PRs with the
-  `ci:integration` label, and when the current base is unavailable locally. Pass `--reviewer <login>`
+  `ci:integration` label, and when Git cannot compute the merge with the current base. Pass `--reviewer <login>`
   to request review after the checks pass, including after corrections on a ready PR.
 - Successful local checks can be reused for the same worktree content and dependency installation.
   Run `QUALITY_CHECK_FRESH=1 bun run check` after changes to ignored inputs or external services.

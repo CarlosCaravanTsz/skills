@@ -38,7 +38,7 @@ function fileStat(file) {
 }
 
 const TOOL_CACHES = new Set([".vite", ".vite-temp", ".cache", ".vitest-cache"])
-const WORKSPACE_TOOL_DIRECTORIES = new Set(["node_modules", ".git", ".turbo"])
+const WORKSPACE_TOOL_DIRECTORIES = new Set([".git", ".turbo"])
 
 function fingerprintDependencies(hash, root, packages) {
   const installed = new Set()
@@ -64,8 +64,9 @@ function fingerprintDependencies(hash, root, packages) {
     // without including timestamp changes from known tool cache directories.
     hash.update(JSON.stringify(identity))
     for (const entry of readdirSync(file).sort()) {
-      if (workspaceFiles && WORKSPACE_TOOL_DIRECTORIES.has(entry)) continue
       const child = path.join(file, entry)
+      if (workspaceFiles && installed.has(child)) continue
+      if (workspaceFiles && packages.has(file) && WORKSPACE_TOOL_DIRECTORIES.has(entry)) continue
       const childStat = fileStat(child)
       if (!childStat) return false
       if (

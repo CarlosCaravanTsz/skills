@@ -214,7 +214,7 @@ test("installed dependency edits and npm rebuild invalidate a successful check",
 test("changes to a linked workspace's ignored build output invalidate checks", (t) => {
   const root = repository(t)
   const put = (file, contents) => writeFileSync(path.join(root, file), contents)
-  mkdirSync(path.join(root, "packages/dep/dist"), { recursive: true })
+  mkdirSync(path.join(root, "packages/dep/dist/node_modules/bundled"), { recursive: true })
   mkdirSync(path.join(root, "node_modules"))
   symlinkSync("../packages/dep", path.join(root, "node_modules/dep"), "dir")
   put(".gitignore", "node_modules/\ndist/\n.turbo/\n")
@@ -228,11 +228,20 @@ fs.writeFileSync("packages/dep/.turbo/test.log", "ran verify\\n")
 require("node:assert/strict").equal(require("dep"), 42)
 `,
   )
-  put("packages/dep/dist/index.cjs", "module.exports = 42\n")
+  put("packages/dep/dist/index.cjs", 'module.exports = require("bundled")\n')
+  const bundled = "packages/dep/dist/node_modules/bundled/index.js"
+  put(bundled, "module.exports = 42\n")
   copyFileSync(new URL("check-quality.mjs", templates), path.join(root, "check-quality.mjs"))
   const check = () => command(root, "node", "check-quality.mjs", "npm", "verify")
   succeeds(check())
   assert.match(check().output, /Reusing successful verify/)
+
+  put(bundled, "module.exports = 41\n")
+  const changedBundled = check()
+  assert.notEqual(changedBundled.status, 0, changedBundled.output)
+  assert.match(changedBundled.output, /41 !== 42/)
+  put(bundled, "module.exports = 42\n")
+  succeeds(check())
 
   put("packages/dep/dist/index.cjs", "module.exports = 41\n")
   const changed = check()
@@ -280,7 +289,9 @@ if (args[1] === "view") {
   console.log(JSON.stringify({
     headRefOid: readFileSync("node_modules/published-head", "utf8"),
     baseRefOid: readFileSync("node_modules/published-base", "utf8"),
-    labels: existsSync("node_modules/integration-label") ? [{ name: "ci:integration" }] : [],
+    labels: existsSync("node_modules/integration-label")
+      ? [{ name: readFileSync("node_modules/integration-label", "utf8") }]
+      : [],
     url,
     state: "OPEN",
     isDraft: !existsSync("node_modules/already-ready"),
@@ -339,11 +350,13 @@ if (args[1] === "view") {
   assert.equal(existsSync(actions), false)
   rmSync(path.join(root, "untracked.txt"))
 
-  put("node_modules/integration-label", "")
-  const labeled = ready("fast")
-  assert.notEqual(labeled.status, 0, labeled.output)
-  assert.match(labeled.output, /requires the full/)
-  assert.equal(existsSync(actions), false)
+  for (const label of ["ci:integration", "CI:Integration"]) {
+    put("node_modules/integration-label", label)
+    const labeled = ready("fast")
+    assert.notEqual(labeled.status, 0, labeled.output)
+    assert.match(labeled.output, /requires the full/)
+    assert.equal(existsSync(actions), false)
+  }
   rmSync(path.join(root, "node_modules/integration-label"))
 
   put("implementation.js", "export const value = 42\n")
@@ -365,6 +378,29 @@ if (args[1] === "view") {
   succeeds(rerequest)
   assert.match(rerequest.output, /ran full suite[\s\S]*requested review/)
   assert.equal(readFileSync(actions, "utf8"), "requested review\n")
+  rmSync(actions)
+  rmSync(path.join(root, "node_modules/already-ready"))
+
+  succeeds(command(root, "git", "switch", "-c", "common", head))
+  mkdirSync(path.join(root, "docs"))
+  put("docs/module.md", "A shared module guide.\n")
+  succeeds(command(root, "git", "add", "docs"))
+  succeeds(command(root, "git", "commit", "-m", "add the common guide"))
+  const common = revision()
+  succeeds(command(root, "git", "switch", "-c", "moved-base"))
+  mkdirSync(path.join(root, "templates"))
+  succeeds(command(root, "git", "mv", "docs/module.md", "templates/module.md"))
+  succeeds(command(root, "git", "commit", "-m", "move guide outside docs"))
+  put("node_modules/published-base", revision())
+  succeeds(command(root, "git", "switch", "-c", "edit-guide", common))
+  put("docs/module.md", "A revised module guide.\n")
+  succeeds(command(root, "git", "add", "docs/module.md"))
+  succeeds(command(root, "git", "commit", "-m", "edit guide at its original path"))
+  put("node_modules/published-head", revision())
+  const moved = ready("fast")
+  assert.notEqual(moved.status, 0, moved.output)
+  assert.match(moved.output, /requires the full/)
+  assert.equal(existsSync(actions), false)
 })
 
 test("git commit checks the staged source and formatter configuration", (t) => {

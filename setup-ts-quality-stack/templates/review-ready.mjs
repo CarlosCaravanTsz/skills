@@ -3,7 +3,7 @@
 import { spawnSync } from "node:child_process"
 import { parseArgs } from "node:util"
 
-import { requiresIntegration } from "./review-scope.mjs"
+import { requiresIntegrationAfterMerge } from "./review-scope.mjs"
 
 function fail(message) {
   console.error(message)
@@ -29,12 +29,12 @@ function cleanHead() {
 }
 
 function permitsFast(pr, head) {
-  if (pr.labels.some(({ name }) => name === "ci:integration")) return false
+  if (pr.labels.some(({ name }) => name.toLowerCase() === "ci:integration")) return false
   if (!/^[a-f0-9]{40}$/i.test(pr.baseRefOid)) return false
   try {
-    return !requiresIntegration(`${pr.baseRefOid}...${head}`)
+    return !requiresIntegrationAfterMerge(pr.baseRefOid, head)
   } catch {
-    // The remote base may be missing from a shallow or out-of-date checkout.
+    // Missing bases, merge conflicts and older Git versions cannot establish a fast-only diff.
     return false
   }
 }
