@@ -2,25 +2,51 @@ name: ci
 
 on:
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft, labeled, unlabeled]
   push:
     branches: [main, master]
+
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  check:
+  fast:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      integration: ${{ steps.plan.outputs.integration }}
     steps:
+      # On pull_request, checkout uses the event's synthetic merge commit.
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version-file: package.json # reads packageManager
-      - uses: actions/setup-node@v5 # Node-hosted tooling (Stryker, scripts/*.mjs)
+          bun-version-file: package.json
+      - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
+      - id: plan
+        name: Select checks for this change
+        env:
+          DRAFT: ${{ github.event.pull_request.draft == true }}
+          REQUESTED: ${{ contains(github.event.pull_request.labels.*.name, 'ci:integration') }}
+        run: |
+          if [ "$REQUESTED" = true ] || [ "$GITHUB_EVENT_NAME" = push ]; then
+            echo "integration=true" >> "$GITHUB_OUTPUT"
+          elif [ "$DRAFT" = true ]; then
+            echo "integration=false" >> "$GITHUB_OUTPUT"
+          else
+            node --input-type=module >> "$GITHUB_OUTPUT" <<'JS'
+          import { requiresIntegration } from "./scripts/review-scope.mjs"
+          console.log(`integration=${requiresIntegration("HEAD^1", "HEAD")}`)
+          JS
+          fi
       - uses: actions/cache@v4
         with:
           path: ~/.bun/install/cache
@@ -32,4 +58,50 @@ jobs:
           restore-keys: turbo-${{ runner.os }}-
       - run: bun install --frozen-lockfile
       - run: bun run check:fast
+
+  integration:
+    needs: fast
+    if: needs.fast.outputs.integration == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - run: bun install --frozen-lockfile
+      - run: bun run test:integration
       - run: bun run build
+
+  gate:
+    # Draft success must not satisfy the ready-for-merge check for the same commit.
+    name: ${{ github.event.pull_request.draft && 'draft-gate' || 'merge-gate' }}
+    if: always()
+    needs: [fast, integration]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require all applicable checks
+        env:
+          FAST_RESULT: ${{ needs.fast.result }}
+          INTEGRATION_REQUIRED: ${{ needs.fast.outputs.integration }}
+          INTEGRATION_RESULT: ${{ needs.integration.result }}
+        run: |
+          case "$FAST_RESULT:$INTEGRATION_REQUIRED:$INTEGRATION_RESULT" in
+            success:true:success|success:false:skipped)
+              echo "All applicable checks passed."
+              ;;
+            *)
+              echo "Checks did not pass: fast=$FAST_RESULT integration=$INTEGRATION_RESULT required=$INTEGRATION_REQUIRED" >&2
+              exit 1
+              ;;
+          esac

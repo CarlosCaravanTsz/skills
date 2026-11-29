@@ -69,6 +69,14 @@
   },
   "overrides": [
     {
+      "files": ["apps/api/src/**/*.ts"],
+      "excludeFiles": ["**/*.{test,spec}.ts", "**/fixtures/**"],
+      "jsPlugins": ["oxlint-plugin-effect/plugin"],
+      "rules": {
+        "effect/noUnboundedRetry": "error"
+      }
+    },
+    {
       "files": [
         "packages/core/src/**"
       ],

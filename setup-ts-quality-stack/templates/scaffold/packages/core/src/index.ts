@@ -8,7 +8,9 @@ import { Schema } from "effect"
 
 import { largestRemainder } from "./lib/largest-remainder"
 
+/** @public */
 export const Cents = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+/** @public */
 export const Weight = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 
 /** Decode untrusted input with this schema at the boundary; inside, trust the type. */

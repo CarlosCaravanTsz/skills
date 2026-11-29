@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit -p .",
     "test:unit": "vitest run --exclude \"**/*.int.test.ts\"",
     "test:integration": "vitest run --passWithNoTests .int.test.ts",
-    "test:mutate": "stryker run"
+    "test:mutate": "stryker run",
+    "verify:allocation": "bun verification/allocation.mjs"
   },
   "dependencies": {
     "effect": "catalog:"

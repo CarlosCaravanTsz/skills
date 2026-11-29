@@ -5,11 +5,15 @@
   "workspaces": {
     ".": {
       "entry": ["scripts/*.mjs"],
-      "ignoreDependencies": ["@swc/core", "oxlint-tsgolint"]
+      "ignoreDependencies": ["@swc/core"]
     },
     "apps/web": {},
     "apps/api": {
       "entry": ["src/main.ts"]
+    },
+    "packages/core": {
+      "vitest": { "config": ["vitest.mutation.config.ts"] },
+      "includeSubpathExports": true
     },
     "packages/*": {
       "includeSubpathExports": true

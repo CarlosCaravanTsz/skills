@@ -31,7 +31,8 @@
     "build": "turbo run build",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
-    "lint": "oxlint --type-aware",
+    "lint": "oxlint --type-aware && bun run lint:effect",
+    "lint:effect": "node scripts/lint-effect.mjs",
     "lint:boundaries": "depcruise apps packages -c .dependency-cruiser.cjs && depcruise apps packages -c .dependency-cruiser.cjs -T json | node scripts/check-workspace-deps.mjs",
     "lint:size": "node scripts/check-file-size.mjs",
     "lint:deadcode": "knip",
@@ -39,16 +40,21 @@
     "test:unit": "turbo run test:unit",
     "test:integration": "turbo run test:integration",
     "test:mutate": "turbo run test:mutate",
-    "check:fast": "bun run fmt:check && bun run lint && bun run lint:boundaries && bun run lint:size && bun run lint:deadcode && bun run typecheck && bun run test:unit",
-    "check": "bun run check:fast && bun run test:integration"
+    "check:fast:run": "bun run fmt:check && bun run lint && bun run lint:boundaries && bun run lint:size && bun run lint:deadcode && bun run typecheck && bun run test:unit",
+    "check:fast": "node scripts/check-quality.mjs bun check:fast:run",
+    "check": "node scripts/check-quality.mjs bun check:fast:run test:integration",
+    "review:ready": "node scripts/review-ready.mjs bun"
   },
   "devDependencies": {
+    "@effect/tsgo": "0.74.1",
     "@swc/core": "1.16.22",
     "dependency-cruiser": "18.9.0",
+    "effect": "catalog:",
     "knip": "6.48.0",
     "oxfmt": "0.80.0",
     "oxlint": "1.95.0",
-    "oxlint-tsgolint": "7.0.2008",
+    "oxlint-plugin-effect": "0.32.4",
+    "oxlint-tsgolint": "7.0.2009",
     "turbo": "2.11.13",
     "typescript": "catalog:"
   }
