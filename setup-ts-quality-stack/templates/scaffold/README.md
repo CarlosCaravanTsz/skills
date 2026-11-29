@@ -18,9 +18,19 @@ every remaining usage.
 | --- | --- |
 | `bun install` | Install (isolated linker; versions pinned in the root `catalog`). |
 | `bun run dev` | Run every app in watch mode. |
-| `bun run check:fast` | The gate CI and pre-push run: format, lint, boundaries, size, dead code, typecheck, unit tests. |
+| `bun run check:fast` | Format, lint, boundaries, size, dead code, typecheck, and unit tests. |
 | `bun run check` | `check:fast` plus integration tests (`*.int.test.ts`). |
 | `bun run test:mutate` | Stryker mutation testing on the pure packages (non-blocking in CI). |
+
+## Commits and review
+
+- Commit runs format, size, and guards on the staged content. Push whenever you want to share progress.
+- Before requesting review, run `bun run check:fast` for docs or changes without integration impact.
+  Run `bun run check` whenever integration applies. Rerun the applicable command after a correction.
+- Successful local checks can be reused for the same worktree content and dependency installation.
+  Run `QUALITY_CHECK_FRESH=1 bun run check` after changes to ignored inputs or external services.
+- Draft PRs run the fast gate. Add the `ci:integration` label to run integration and build on a draft.
+  CI tests the merge commit for ready PRs and reports the required `merge-gate` result.
 
 ## Paved path (one way to do each thing)
 

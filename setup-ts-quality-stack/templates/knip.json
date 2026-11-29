@@ -11,6 +11,10 @@
     "apps/api": {
       "entry": ["src/main.ts"]
     },
+    "packages/core": {
+      "vitest": { "config": ["vitest.mutation.config.ts"] },
+      "includeSubpathExports": true
+    },
     "packages/*": {
       "includeSubpathExports": true
     }

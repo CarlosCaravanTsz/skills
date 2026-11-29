@@ -24,7 +24,7 @@ For retrofit, determine:
 
 - **Package manager & lockfile**: `bun.lock` or `bun.lockb` → bun, `pnpm-lock.yaml` → pnpm, `yarn.lock` → yarn,
   else npm. Break ties with `package.json#packageManager` and existing CI. Use the detected runner everywhere
-  below (`bun run` / `pnpm run` / ...). Pass the lockfile name to the hooks (`LOCKFILE`, `RUN`).
+  below (`bun run` / `pnpm run` / ...). Set `LOCKFILE` in the commit hook if the lockfile uses a custom path.
 - **Topology**: workspace monorepo (`apps/*` + `packages/*`, derived from the real workspace manifests, so keep
   any existing nesting) vs. single app with `src/packages/<name>/`.
 - **Stack features**: Effect, Next.js/React, Tailwind v4 stylesheet path, SQL migrations dir, the pure package
@@ -47,8 +47,8 @@ oxfmt `internalPattern`, oxlint `@org/**`, `transpilePackages`). Then copy into 
 | `oxlintrc.effect.json`, `lint-effect.mjs` | `.oxlintrc.effect.json`, `scripts/lint-effect.mjs` |
 | `dependency-cruiser.workspaces.cjs` | `.dependency-cruiser.cjs` |
 | `knip.json` | `knip.json` |
-| `check-file-size.mjs`, `check-workspace-deps.mjs`, `staged-files.mjs` | `scripts/` |
-| `pre-commit`, `pre-push` | `.githooks/` (delete the migrations block from `pre-commit` if there is no DB) |
+| `check-file-size.mjs`, `check-workspace-deps.mjs`, `staged-files.mjs`, `check-quality.mjs` | `scripts/` |
+| `pre-commit`, `pre-push` | `.githooks/` |
 | `stryker.config.mjs`, `vitest.mutation.config.ts` | `packages/core/` |
 | `packages-README.md` | `packages/README.md` |
 | `CODING_STANDARDS.md` | `CODING_STANDARDS.md` |
@@ -71,7 +71,8 @@ What the scaffold gives you, so you don't re-derive it:
   `test/*.prop.test.ts` import only `@org/core`), with a real consumer in `apps/api` (decodes at the boundary
   with `effect/Schema`, config with `effect/Config` + `Config.Redacted`).
 
-Run `bun install`, commit `bun.lock`, then go to step 4 (skip the retrofit-only parts).
+Initialize Git if needed and make the hooks executable. Run `bun install` to generate `bun.lock`. After
+step 4, run `bun run fmt` once with the consumer's configuration, then stage the scaffold and lockfile together.
 
 **Done when:** `bun install` succeeds and `bun run typecheck` passes on the untouched scaffold.
 
@@ -121,9 +122,14 @@ rules by `name`, keep the repo's stricter settings, and report every conflict an
 5. **Scripts** (root `package.json`): `fmt`, `fmt:check`, `lint`, `lint:boundaries` (depcruise, then
    `-T json | node scripts/check-workspace-deps.mjs`), `lint:size`, `lint:deadcode`, `typecheck`, `test:unit`,
    `test:integration`, `test:mutate`.
-   - `check:fast` = fmt:check → lint → lint:boundaries → lint:size → lint:deadcode → typecheck → test:unit.
-   - `check` = check:fast + test:integration.
-   - `prepare` = `git config core.hooksPath .githooks || true`.
+   - `check:fast:run` runs fmt:check → lint → lint:boundaries → lint:size → lint:deadcode → typecheck → test:unit.
+     In a retrofit, incorporate existing fast checks and keep the current test commands and runner.
+   - `check:fast` runs `node scripts/check-quality.mjs <package-manager> check:fast:run`.
+   - `check` runs `node scripts/check-quality.mjs <package-manager> check:fast:run test:integration`.
+     Keep existing full checks in the appropriate phase. If the project has no integration suite, use
+     `check:fast` for reviews and adapt the CI integration job to the remaining applicable jobs.
+   - Install `prepare` from the scaffold only when setting up `.githooks`. In a retrofit, keep the
+     existing `prepare` script and hook installer, and add the new commit checks to the existing hook.
    - Do not add tsconfig path aliases: workspaces import each other by package name only.
 
 **Done when:** every config exists, matches the repo's real paths, and `check:fast` runs end to end.
@@ -151,23 +157,33 @@ seam into this shape, or add a `packages/example/` only when the repo has no pac
 
 1. `scripts/check-file-size.mjs` (`chmod +x`): adapt `IGNORED_PREFIXES`. If legacy files exceed 22,000 bytes
    (~5,500 tokens), record their exact sizes in `scripts/file-size-allowlist.json` as a ratchet.
-2. `.githooks/pre-commit` + `scripts/staged-files.mjs`: these check the **staged blobs** (NUL-delimited, read
-   from the index):
+2. Call `node scripts/staged-files.mjs` from the executable commit hook. In a retrofit, add it to the
+   existing hook and preserve its checks. It reads the **staged blobs** and configuration from the index:
    - blocked files: `.env` and `.env.*` except `.env.example`, build output, `(^|/).stryker-tmp/`;
    - a lockfile staged without any `package.json` change;
    - the token budget;
    - `oxfmt --check -c .oxfmtrc.json`.
 
-   Keep or delete the forward-only migrations block in the shell hook.
-3. `.githooks/pre-push`: runs `check:fast` with `RUN` (default `bun run`).
-4. `chmod +x .githooks/* scripts/*.mjs`, then run `prepare`.
+   Set `MIGRATIONS_DIR` for a non-default forward-only migrations directory, or set it to an empty string
+   to disable that guard. The default guards `supabase/migrations`.
+3. A branch push can share work in progress. Remove the old template's `check:fast` pre-push call during
+   adoption and keep any project-specific hook behavior. The greenfield hook prints a reminder.
+4. Before opening a ready PR, marking a draft ready, or requesting review of a correction, require a
+   successful `check:fast` for docs or changes without integration impact. Run `check` when integration
+   applies, including indirect impact. Verify the worktree content you intend to share.
+5. Successful local phases are reusable for the same worktree files, runner and dependency installation.
+   Changes to source, configuration, manifests or lockfiles invalidate the result. Use
+   `QUALITY_CHECK_FRESH=1` if an ignored input or external service changed. CI runs without the local cache.
+6. In greenfield, `chmod +x .githooks/* scripts/*.mjs`, then run `prepare`. In a retrofit, use the
+   existing install command and keep its configured hooks path.
 
-**Done when:** `git config core.hooksPath` is `.githooks` and both hooks are executable.
+**Done when:** a commit goes through the configured hook and a push can share unfinished work.
 
 ## 7. Advanced testing and CI
 
-1. **Vitest is the only runner.** File suffixes: `*.test.ts` (unit), `*.prop.test.ts` (properties),
+1. **Vitest is the scaffold runner.** File suffixes: `*.test.ts` (unit), `*.prop.test.ts` (properties),
    `*.int.test.ts` (integration). Integration tests are excluded from `test:unit` and from mutation runs.
+   A retrofit keeps its existing tests and runners reachable through the project commands.
 2. **Property tests**: at least one `*.prop.test.ts` with `fast-check` (or `effect/Arbitrary`) per pure package,
    on algebraic or state-machine invariants of the **public** behaviour.
 3. **Stryker** lives in the pure package (`packages/core/stryker.config.mjs` + `vitest.mutation.config.ts`,
@@ -176,11 +192,18 @@ seam into this shape, or add a `packages/example/` only when the repo has no pac
      `ignorePatterns`. The mutation run is tsconfig-independent by design: read the header of the template.
    - In a retrofit with a hoisted `node_modules`, a root config is fine.
 4. **Postgres/Supabase**: add real-schema invariant tests (RLS on, least-privilege grants, no float money).
-5. **CI** (`templates/scaffold/.github/workflows/`): `ci.yml` does checkout → setup-bun (from `packageManager`)
-   → setup-node (`.node-version`) → caches → `install --frozen-lockfile` → `check:fast` → `build`.
-   `mutation.yml` runs on a schedule or manually, is non-blocking, and uses the same pins.
+5. **CI** (`templates/scaffold/.github/workflows/`): `ci.yml` runs `check:fast` against the PR merge commit.
+   On a draft, apply the `ci:integration` label to request integration and build early. On a ready PR,
+   opening, marking ready, and updating run integration and build when applicable. The scaffold treats
+   README files, root CHANGELOG and CONTRIBUTING, and prose under `docs/` as documentary changes.
+   Adapt this classification if the project builds or tests those files. Use the stable `merge-gate` check
+   for ready PRs. It reports failure when any applicable job fails and success when a documentary PR
+   passes its applicable checks. Keep the workflow eligible for every PR so every ready PR reports this result.
+   In a retrofit, preserve existing CI jobs and include their applicable results in the gate.
+   Keep mutation on its weekly schedule or manual dispatch (`mutation.yml`), outside the merge gate.
 
-**Done when:** CI runs `check:fast` and `build`, and `test:mutate` runs without gating PRs.
+**Done when:** a draft, a labeled draft, a PR opened ready, a draft marked ready, an updated ready PR,
+and a documentary PR report the expected jobs. Observe an applicable failure at `merge-gate`.
 
 ## 8. Standards and context pointers
 
@@ -248,9 +271,13 @@ and watch it pass. The skill is finished only when all of them have been observe
    - `tsconfig.json` is absent from the sandbox.
    - A test importing `@org/core` kills a specific, named mutant of `core`.
 6. **pre-commit**:
-   - a partially staged file is judged by its staged content (stage a misformatted hunk while the working tree is clean);
+   - a partially staged file is judged by its staged content in both directions: invalid index with a
+     valid worktree must fail, and a valid index with an invalid worktree must pass;
    - a staged `.env` is blocked and `.env.example` is allowed;
    - `bun.lock` staged alone is blocked.
+7. **Push and review**: push an unfinished branch to a test remote. Verify that `check:fast` can pass
+   without integration, that `check` reuses a successful fast phase and runs integration, and that a
+   source or lockfile correction invalidates the result. In a retrofit, observe the existing tests in those commands.
 
 **Done when:** every probe above was observed failing for the right reason, every temporary change is reverted,
 and `check:fast` passes cleanly.
