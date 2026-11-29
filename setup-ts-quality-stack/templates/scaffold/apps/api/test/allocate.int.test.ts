@@ -1,31 +1,54 @@
-import { execFileSync } from "node:child_process"
+import { spawn } from "node:child_process"
+import { once } from "node:events"
+import { createServer } from "node:net"
+import { createInterface } from "node:readline"
 
 import { expect, it } from "vitest"
 
-it("splits 100 cents across three equal weights over HTTP", () => {
-  const result = execFileSync(
-    "bun",
-    [
-      "-e",
-      `
-        import { handle } from "./src/app.ts"
+async function availablePort() {
+  const listener = createServer().listen(0, "127.0.0.1")
+  await once(listener, "listening")
+  const address = listener.address()
+  const closed = once(listener, "close")
+  listener.close()
+  await closed
+  if (!address || typeof address === "string") throw new Error("Expected a loopback port")
+  return address.port
+}
 
-        const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: handle })
-        try {
-          const response = await fetch(new URL("/allocate", server.url), {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: process.argv[1],
-          })
-          process.stdout.write(JSON.stringify({ status: response.status, body: await response.json() }))
-        } finally {
-          await server.stop(true)
-        }
-      `,
-      JSON.stringify({ totalCents: 100, weights: [1, 1, 1] }),
-    ],
-    { encoding: "utf8", timeout: 5_000 },
-  )
+it("splits 100 cents across three equal weights through the running API", async () => {
+  const port = await availablePort()
+  const api = spawn("bun", ["run", "start"], {
+    env: { ...process.env, API_TOKEN: "local-fixture", PORT: String(port) },
+    stdio: ["ignore", "pipe", "inherit"],
+  })
+  const closed = new Promise<void>((resolve) => api.once("close", () => resolve()))
+  const stdout = createInterface({ input: api.stdout })
+  const deadline = setTimeout(() => stdout.close(), 5_000)
 
-  expect(JSON.parse(result)).toEqual({ status: 200, body: { parts: [34, 33, 33] } })
-})
+  try {
+    await once(api, "spawn")
+    let ready = false
+    for await (const line of stdout) {
+      if (line.includes("api listening")) {
+        ready = true
+        break
+      }
+    }
+    expect(ready, "The API start command should report that it is listening").toBe(true)
+
+    const response = await fetch(`http://127.0.0.1:${port}/allocate`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ totalCents: 100, weights: [1, 1, 1] }),
+      signal: AbortSignal.timeout(2_000),
+    })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ parts: [34, 33, 33] })
+  } finally {
+    clearTimeout(deadline)
+    stdout.close()
+    api.kill()
+    await closed
+  }
+}, 10_000)
