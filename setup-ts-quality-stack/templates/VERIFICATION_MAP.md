@@ -5,12 +5,13 @@ drive, assertion, evidence and cleanup steps in the generated project skill or e
 
 ## Journeys
 
-Keep only the entries that describe this project. The scaffold starts with these two:
+Keep only the entries that describe this project. The scaffold starts with two journeys in the
+[pstack-generated allocation skill](./.agents/skills/verify-allocation-journeys/SKILL.md).
 
 | Journey | Public entry and outcome | Supporting code and inputs | Run and evidence |
 | --- | --- | --- | --- |
-| See the split of 100 cents | Web `/` shows `34 / 33 / 33` | `apps/web/app/page.tsx`, `packages/ui/src/`, allocation in `packages/core/src/` | [Playwright and screenshot](./README.md#web-allocation) |
-| Allocate 100 cents across equal weights | HTTP `POST /allocate` returns `200` and `{"parts":[34,33,33]}` | `apps/api/src/`, allocation schema and implementation in `packages/core/src/` | [HTTP evidence and integration test](./README.md#http-allocation) |
+| WEB-ALLOCATE | Web `/` shows `34 / 33 / 33` | `apps/web/app/page.tsx`, `packages/ui/src/`, allocation in `packages/core/src/` | [Playwright and screenshot](./README.md#web-allocation) |
+| API-ALLOCATE | HTTP `POST /allocate` returns `200` and `{"parts":[34,33,33]}` | `apps/api/src/`, allocation schema and implementation in `packages/core/src/` | [HTTP evidence and integration test](./README.md#http-allocation) |
 
 Add the main user entry points as they become available. Include any needed state, test account or data
 fixture in the linked recipe.
@@ -66,3 +67,6 @@ After corrections, reassess the diff and rerun affected checks and journeys. Rep
 observations for the corrected head, and identify earlier evidence that still applies and why. Send the
 updated packet for a second round when the prior review found a blocker or the corrections are substantial.
 Resolve blocking findings before requesting PR review.
+In the GitHub scaffold, push the clean commit and use
+[`review:ready fast` or `review:ready full`](./README.md#commits-and-review) to certify the selected suite
+before marking the draft ready.

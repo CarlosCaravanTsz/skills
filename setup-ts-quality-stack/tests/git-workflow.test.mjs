@@ -3,10 +3,12 @@ import { spawnSync } from "node:child_process"
 import {
   appendFileSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
@@ -72,7 +74,9 @@ test("an npm retrofit reuses successful checks and reruns them when source or th
     `const { test } = require("node:test")
 const assert = require("node:assert/strict")
 const { mkdirSync } = require("node:fs")
-mkdirSync("node_modules/.test-cache", { recursive: true })
+for (const cache of [".vite", ".cache", ".vitest-cache"]) {
+  mkdirSync("node_modules/" + cache, { recursive: true })
+}
 test("existing unit proof", () => assert.equal(require("./source.cjs"), 42))
 `,
   )
@@ -131,6 +135,161 @@ test("existing integration proof", () => assert.equal(require("./source.cjs"), 4
     assert.match(failure.output, /not ok .* integration regression/)
     if (attempt === 1) assert.doesNotMatch(failure.output, /existing unit proof/)
   }
+})
+
+test("installed dependency edits and npm rebuild invalidate a successful check", (t) => {
+  const root = repository(t)
+  const pkg = mkdtempSync(path.join(tmpdir(), "quality-dependency-"))
+  t.after(() => rmSync(pkg, { recursive: true, force: true }))
+  writeFileSync(
+    path.join(pkg, "package.json"),
+    JSON.stringify({
+      name: "@fixture/dep",
+      version: "1.0.0",
+      main: "lib/runtime.cjs",
+      scripts: { postinstall: "node build.cjs" },
+    }),
+  )
+  mkdirSync(path.join(pkg, "lib"))
+  writeFileSync(path.join(pkg, "lib/runtime.cjs"), "module.exports = 42\n")
+  writeFileSync(
+    path.join(pkg, "build.cjs"),
+    'require("node:fs").appendFileSync("lib/runtime.cjs", "module.exports -= 1\\n")\n',
+  )
+  succeeds(command(root, "npm", "pack", pkg, "--offline", "--ignore-scripts"))
+  writeFileSync(
+    path.join(root, "package.json"),
+    JSON.stringify({
+      scripts: {
+        "check:fast": "node check-quality.mjs npm check:fast:run",
+        "check:fast:run": "node verify.cjs",
+      },
+    }),
+  )
+  writeFileSync(path.join(root, ".gitignore"), "node_modules/\n")
+  writeFileSync(
+    path.join(root, "verify.cjs"),
+    'require("node:assert/strict").equal(require("@fixture/dep"), 42)\n',
+  )
+  copyFileSync(new URL("check-quality.mjs", templates), path.join(root, "check-quality.mjs"))
+  succeeds(
+    command(root, "npm", "install", "./fixture-dep-1.0.0.tgz", "--offline", "--ignore-scripts"),
+  )
+  const runtime = path.join(root, "node_modules/@fixture/dep/lib/runtime.cjs")
+  const verify = () => command(root, "npm", "run", "check:fast")
+  succeeds(verify())
+  assert.match(verify().output, /Reusing successful check:fast:run/)
+
+  writeFileSync(runtime, "module.exports = 41\n")
+  const edited = verify()
+  assert.notEqual(edited.status, 0, edited.output)
+  assert.match(edited.output, /41 !== 42/)
+
+  writeFileSync(runtime, "module.exports = 42\n")
+  succeeds(verify())
+  succeeds(command(root, "npm", "rebuild", "@fixture/dep", "--offline"))
+  const rebuilt = verify()
+  assert.notEqual(rebuilt.status, 0, rebuilt.output)
+  assert.match(rebuilt.output, /41 !== 42/)
+
+  writeFileSync(runtime, "module.exports = 42\n")
+  succeeds(verify())
+  succeeds(command(root, "npm", "ci", "--offline", "--ignore-scripts"))
+  const reinstalled = verify()
+  succeeds(reinstalled)
+  assert.doesNotMatch(reinstalled.output, /Reusing successful check:fast:run/)
+
+  rmSync(runtime)
+  symlinkSync(path.join(pkg, "lib/runtime.cjs"), runtime)
+  succeeds(verify())
+  const external = verify()
+  succeeds(external)
+  assert.doesNotMatch(external.output, /Reusing successful check:fast:run/)
+  writeFileSync(path.join(pkg, "lib/runtime.cjs"), "module.exports = 41\n")
+  const changedExternal = verify()
+  assert.notEqual(changedExternal.status, 0, changedExternal.output)
+  assert.match(changedExternal.output, /41 !== 42/)
+})
+
+test("review:ready checks the selected suite on the published clean commit before changing the PR", (t) => {
+  const root = repository(t)
+  const scaffold = JSON.parse(readFileSync(new URL("scaffold/package.json", templates), "utf8"))
+  const put = (file, contents) => writeFileSync(path.join(root, file), contents)
+  mkdirSync(path.join(root, "scripts"))
+  mkdirSync(path.join(root, "node_modules/.bin"), { recursive: true })
+  put(".gitignore", "node_modules/\n")
+  put(
+    "package.json",
+    JSON.stringify({
+      scripts: {
+        "review:ready": scaffold.scripts["review:ready"],
+        "check:fast": "node suite.cjs fast",
+        check: "node suite.cjs full",
+      },
+    }),
+  )
+  put(
+    "suite.cjs",
+    `const { existsSync } = require("node:fs")
+console.log("ran " + process.argv[2] + " suite")
+if (existsSync("node_modules/failed-check")) process.exit(7)
+`,
+  )
+  copyFileSync(new URL("review-ready.mjs", templates), path.join(root, "scripts/review-ready.mjs"))
+  put(
+    "node_modules/.bin/gh",
+    `#!/usr/bin/env node
+const assert = require("node:assert/strict")
+const { appendFileSync, readFileSync } = require("node:fs")
+const args = process.argv.slice(2)
+const url = "https://example.test/fixture/consumer/pull/37"
+assert.equal(args[0], "pr")
+if (args[1] === "view") {
+  assert.equal(args.at(-1), "37")
+  console.log(JSON.stringify({ headRefOid: readFileSync("node_modules/published-head", "utf8"), url, state: "OPEN", isDraft: true }))
+} else {
+  assert.deepEqual(args, ["pr", "ready", url])
+  appendFileSync("node_modules/pr-actions", "ready\\n")
+  console.log("marked ready")
+}
+`,
+  )
+  succeeds(command(root, "chmod", "+x", "node_modules/.bin/gh"))
+  succeeds(command(root, "git", "add", "."))
+  succeeds(command(root, "git", "commit", "-m", "review candidate"))
+  const head = command(root, "git", "rev-parse", "HEAD").output.trim()
+  const ready = (mode) => command(root, "bun", "run", "review:ready", mode, "37")
+  const actions = path.join(root, "node_modules/pr-actions")
+  put("node_modules/published-head", head)
+
+  put("node_modules/failed-check", "")
+  const failing = ready("fast")
+  assert.equal(failing.status, 7, failing.output)
+  assert.match(failing.output, /ran fast suite/)
+  assert.equal(existsSync(actions), false)
+  rmSync(path.join(root, "node_modules/failed-check"))
+
+  const fast = ready("fast")
+  succeeds(fast)
+  assert.match(fast.output, /ran fast suite[\s\S]*marked ready/)
+  const full = ready("full")
+  succeeds(full)
+  assert.match(full.output, /ran full suite[\s\S]*marked ready/)
+  assert.equal(readFileSync(actions, "utf8"), "ready\nready\n")
+  rmSync(actions)
+
+  put("node_modules/published-head", "0".repeat(head.length))
+  const stale = ready("fast")
+  assert.notEqual(stale.status, 0)
+  assert.match(stale.output, /published PR head/)
+  assert.equal(existsSync(actions), false)
+  put("node_modules/published-head", head)
+
+  put("untracked.txt", "outside the commit\n")
+  const dirty = ready("fast")
+  assert.notEqual(dirty.status, 0)
+  assert.match(dirty.output, /clean worktree/)
+  assert.equal(existsSync(actions), false)
 })
 
 test("git commit checks the staged source and formatter configuration", (t) => {
@@ -211,4 +370,76 @@ test("git commit checks the staged source and formatter configuration", (t) => {
   assert.notEqual(migration.status, 0)
   assert.match(migration.output, /migrations already on main are forward-only/)
   assert.match(migration.output, /01 baseline\.sql/)
+})
+
+function formatterConsumer(t, config, fmt, dependencies = {}) {
+  const root = repository(t)
+  const scaffold = JSON.parse(readFileSync(new URL("scaffold/package.json", templates), "utf8"))
+  for (const directory of [".githooks", "scripts", "src"]) mkdirSync(path.join(root, directory))
+  copyFileSync(new URL("pre-commit", templates), path.join(root, ".githooks/pre-commit"))
+  for (const file of ["staged-files.mjs", "check-file-size.mjs"]) {
+    copyFileSync(new URL(file, templates), path.join(root, "scripts", file))
+  }
+  succeeds(command(root, "chmod", "+x", ".githooks/pre-commit"))
+  const put = (file, contents) => writeFileSync(path.join(root, file), contents)
+  put(".gitignore", "node_modules/\n")
+  put(
+    "package.json",
+    JSON.stringify({
+      scripts: { prepare: scaffold.scripts.prepare, fmt },
+      devDependencies: { oxfmt: scaffold.devDependencies.oxfmt, ...dependencies },
+    }),
+  )
+  for (const [file, contents] of Object.entries(config)) put(file, contents)
+  succeeds(command(root, "npm", "install", "--prefer-offline", "--fetch-retries=0"))
+  succeeds(command(root, "npm", "run", "fmt", "--", "."))
+  succeeds(command(root, "git", "add", "."))
+  succeeds(
+    command(root, "git", "-c", "core.hooksPath=/dev/null", "commit", "-m", "adopt quality checks"),
+  )
+  return { root, put }
+}
+
+test("git commit uses the staged JavaScript Oxfmt config and its imported options", (t) => {
+  const { root, put } = formatterConsumer(
+    t,
+    {
+      ".oxfmtrc.mjs": 'export { default } from "./src/format-options.mjs"\n',
+      "src/format-options.mjs": "export default { semi: false }\n",
+    },
+    "oxfmt -c .oxfmtrc.mjs",
+  )
+  put("src/source.ts", "export const result = 42;\n")
+  succeeds(command(root, "git", "add", "src/source.ts"))
+  put("src/source.ts", "export const result = 42\n")
+  succeeds(command(root, "npm", "run", "fmt", "--", "--check", "src/source.ts"))
+  const invalid = command(root, "git", "commit", "-m", "invalid for the staged config")
+  assert.notEqual(invalid.status, 0, invalid.output)
+  assert.match(invalid.output, /Staged content is not formatted/)
+
+  succeeds(command(root, "git", "add", "src/source.ts"))
+  put("src/format-options.mjs", "export default { semi: true };\n")
+  succeeds(command(root, "git", "commit", "-m", "valid for the staged options"))
+})
+
+test("git commit loads a local Tailwind plugin from the index", (t) => {
+  const { root, put } = formatterConsumer(
+    t,
+    {
+      ".oxfmtrc.json": JSON.stringify({
+        semi: false,
+        sortTailwindcss: { stylesheet: "./src/globals.css", functions: ["cn"] },
+      }),
+      "src/globals.css": '@import "tailwindcss";\n@plugin "./tailwind-plugin.cjs";\n',
+      "src/tailwind-plugin.cjs":
+        'module.exports = ({ addUtilities }) => addUtilities({ ".custom-order": { color: "red" } })\n',
+    },
+    "oxfmt",
+    { tailwindcss: "4.3.3" },
+  )
+  put("src/styled.ts", 'export const styled = cn("flex text-2xl custom-order")\n')
+  succeeds(command(root, "npm", "run", "fmt", "--", "--check", "src/styled.ts"))
+  succeeds(command(root, "git", "add", "src/styled.ts"))
+  put("src/tailwind-plugin.cjs", "module.exports = () => {}\n")
+  succeeds(command(root, "git", "commit", "-m", "formatted with the staged Tailwind plugin"))
 })

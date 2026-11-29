@@ -8,6 +8,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs"
@@ -36,6 +37,63 @@ function fileStat(file) {
   }
 }
 
+const TOOL_CACHES = new Set([".vite", ".cache", ".vitest-cache"])
+
+function fingerprintDependencies(hash, root, packages) {
+  const installed = new Set()
+  const links = []
+
+  function visit(file, stat) {
+    const relative = path.relative(root, file)
+    const identity = [relative, stat.dev, stat.ino, stat.mode]
+    if (stat.isSymbolicLink()) {
+      const target = path.relative(root, realpathSync.native(file))
+      links.push(path.resolve(root, target))
+      hash.update(JSON.stringify([...identity, stat.ctimeMs, target]))
+      return true
+    }
+    installed.add(file)
+    if (stat.isFile()) {
+      // A rebuild can rewrite a package file in place without changing the lockfile or directory.
+      hash.update(JSON.stringify([...identity, stat.size, stat.mtimeMs, stat.ctimeMs]))
+      return true
+    }
+    if (!stat.isDirectory()) return false
+    // Directory identities track replacement. Enumerating children tracks additions and removals
+    // without including timestamp changes from known tool cache directories.
+    hash.update(JSON.stringify(identity))
+    for (const entry of readdirSync(file).sort()) {
+      const child = path.join(file, entry)
+      const childStat = fileStat(child)
+      if (!childStat) return false
+      if (
+        path.basename(file) === "node_modules" &&
+        TOOL_CACHES.has(entry) &&
+        childStat.isDirectory()
+      )
+        continue
+      if (!visit(child, childStat)) return false
+    }
+    return true
+  }
+
+  for (const workspace of packages) {
+    if (
+      [".pnp.cjs", ".pnp.js", ".pnp.loader.mjs"].some((name) =>
+        fileStat(path.join(workspace, name)),
+      )
+    )
+      return false
+    const modules = path.join(workspace, "node_modules")
+    const stat = fileStat(modules)
+    if (!stat) continue
+    if (!stat.isDirectory() || !visit(modules, stat)) return false
+  }
+  // Bun and npm can link to workspace packages whose files are already fingerprinted. Links to
+  // external installs or untracked targets cannot establish reuse.
+  return links.every((target) => installed.has(target) || packages.has(target))
+}
+
 // Cache against the worktree the scripts actually read. Ignored output (including test and
 // build caches) is excluded. Lockfiles and workspace manifests are ordinary inputs.
 function fingerprint() {
@@ -54,41 +112,22 @@ function fingerprint() {
       process.env.NODE_ENV,
     ]),
   )
-  const packages = new Set(["."])
+  const root = realpathSync.native(".")
+  const packages = new Set([root])
   for (const file of [...new Set(files.split("\0").filter(Boolean))].sort()) {
     const stat = fileStat(file)
     // Repositories with symlinks or submodules may depend on content outside this file list.
     if (stat && !stat.isFile()) return undefined
     hash.update(JSON.stringify([file, stat?.mode, stat ? digest(readFileSync(file)) : null]))
-    if (path.basename(file) === "package.json") packages.add(path.dirname(file))
+    if (stat && path.basename(file) === "package.json")
+      packages.add(path.join(root, path.dirname(file)))
   }
-  for (const directory of packages) {
-    // Vitest and other tools create dot-directories inside node_modules during a check.
-    // Record package entries and installer state without using the parent directory timestamp.
-    const modules = path.join(directory, "node_modules")
-    const install = fileStat(modules)
-    hash.update(JSON.stringify([modules, install?.ino]))
-    if (install?.isDirectory()) {
-      for (const entry of readdirSync(modules).sort()) {
-        if (entry.startsWith(".")) continue
-        const dependency = path.join(modules, entry)
-        const stat = fileStat(dependency)
-        hash.update(JSON.stringify([dependency, stat?.ino, stat?.ctimeMs]))
-      }
-    }
-    for (const installPath of [
-      "node_modules/.bin",
-      "node_modules/.bun",
-      "node_modules/.pnpm",
-      "node_modules/.package-lock.json",
-      "node_modules/.modules.yaml",
-      "node_modules/.yarn-integrity",
-      ".pnp.cjs",
-      ".pnp.loader.mjs",
-    ]) {
-      const stat = fileStat(path.join(directory, installPath))
-      hash.update(JSON.stringify([directory, installPath, stat?.ino, stat?.mtimeMs, stat?.ctimeMs]))
-    }
+  try {
+    if (!fingerprintDependencies(hash, root, packages)) return undefined
+  } catch (error) {
+    // Unreadable entries and concurrent removals mean this installation cannot be fingerprinted.
+    if (typeof error.code !== "string") throw error
+    return undefined
   }
   return hash.digest("hex")
 }
