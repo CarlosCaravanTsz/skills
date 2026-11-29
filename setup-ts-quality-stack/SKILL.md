@@ -37,8 +37,8 @@ For retrofit, determine:
 
 ## 2. Greenfield: scaffold the monorepo
 
-Copy [`templates/scaffold/`](./templates/scaffold/) to the repo root, **including dotfiles** (`.github/`,
-`.gitignore`, `.node-version`, `.env.example`). Replace the `@org` scope everywhere (package names, imports,
+Copy [`templates/scaffold/`](./templates/scaffold/) to the repo root, **including dotfiles** (`.agents/`,
+`.github/`, `.gitignore`, `.node-version`, `.env.example`). Replace the `@org` scope everywhere (package names, imports,
 oxfmt `internalPattern`, oxlint `@org/**`, `transpilePackages`). Then copy into the repo:
 
 | Template | Destination |
@@ -48,6 +48,7 @@ oxfmt `internalPattern`, oxlint `@org/**`, `transpilePackages`). Then copy into 
 | `dependency-cruiser.workspaces.cjs` | `.dependency-cruiser.cjs` |
 | `knip.json` | `knip.json` |
 | `check-file-size.mjs`, `check-workspace-deps.mjs`, `staged-files.mjs`, `check-quality.mjs` | `scripts/` |
+| `review-ready.mjs` | `scripts/` |
 | `pre-commit`, `pre-push` | `.githooks/` |
 | `stryker.config.mjs`, `vitest.mutation.config.ts` | `packages/core/` |
 | `packages-README.md` | `packages/README.md` |
@@ -128,6 +129,9 @@ rules by `name`, keep the repo's stricter settings, and report every conflict an
    - `check` runs `node scripts/check-quality.mjs <package-manager> check:fast:run test:integration`.
      Keep existing full checks in the appropriate phase. If the project has no integration suite, use
      `check:fast` for reviews and adapt the CI integration job to the remaining applicable jobs.
+   - For GitHub, `review:ready` runs `node scripts/review-ready.mjs <package-manager>` and accepts
+     `fast` or `full` with an optional PR number or URL. For other review systems, integrate the selected
+     check and published revision check into the consumer's existing review entry point.
    - Install `prepare` from the scaffold only when setting up `.githooks`. In a retrofit, keep the
      existing `prepare` script and hook installer, and add the new commit checks to the existing hook.
    - Do not add tsconfig path aliases: workspaces import each other by package name only.
@@ -162,17 +166,23 @@ seam into this shape, or add a `packages/example/` only when the repo has no pac
    - blocked files: `.env` and `.env.*` except `.env.example`, build output, `(^|/).stryker-tmp/`;
    - a lockfile staged without any `package.json` change;
    - the token budget;
-   - `oxfmt --check -c .oxfmtrc.json`.
+   - `oxfmt --check` with the formatter configuration and local config dependencies from the index.
+     If the consumer's formatter command explicitly passes a config with `-c`, set `OXFMT_CONFIG`
+     to the same indexed path in the hook.
 
    Set `MIGRATIONS_DIR` for a non-default forward-only migrations directory, or set it to an empty string
    to disable that guard. The default guards `supabase/migrations`.
 3. A branch push can share work in progress. Remove the old template's `check:fast` pre-push call during
    adoption and keep any project-specific hook behavior. The greenfield hook prints a reminder.
-4. Before opening a ready PR, marking a draft ready, or requesting review of a correction, require a
-   successful `check:fast` for docs or changes without integration impact. Run `check` when integration
-   applies, including indirect impact. Verify the worktree content you intend to share.
+4. Use the verification map to choose `fast` for docs or changes without integration impact, or
+   `full` when integration applies, including indirect impact. In the GitHub scaffold, push the clean
+   commit, open a draft and run `bun run review:ready <fast|full>`. The command runs the selected suite
+   and compares the verified worktree commit with the published PR head before marking the draft ready.
+   Run the applicable suite before requesting review of later corrections. GitHub protects the merge
+   through the required CI check on every applicable PR event.
 5. Successful local phases are reusable for the same worktree files, runner and dependency installation.
-   Changes to source, configuration, manifests or lockfiles invalidate the result. Use
+   Changes to source, configuration, manifests, lockfiles or installed dependency files invalidate the
+   result. Installs with dependency links whose targets cannot be tracked run checks each time. Use
    `QUALITY_CHECK_FRESH=1` if an ignored input or external service changed. CI runs without the local cache.
 6. In greenfield, `chmod +x .githooks/* scripts/*.mjs`, then run `prepare`. In a retrofit, use the
    existing install command and keep its configured hooks path.
@@ -229,9 +239,10 @@ and a documentary PR report the expected jobs. Observe an applicable failure at 
    and cleanup instructions for isolated test data. Use a distinct name for functional journeys when a
    formal skill already uses the application name (for example, `verify-allocation-journeys`).
 3. Add the generated feature entries to the map by reference. Record the behavior and its supporting code,
-   including shared packages, contracts, configuration and data used by the outcome. Use the
-   [scaffold's allocation journeys](./templates/scaffold/README.md#verification-journeys) as a starting point
-   for greenfield. For retrofit, map existing verification and preserve its tests and reviewer settings.
+   including shared packages, contracts, configuration and data used by the outcome. In greenfield use the
+   [scaffold's generated allocation journey skill](./templates/scaffold/.agents/skills/verify-allocation-journeys/SKILL.md)
+   and [launch recipes](./templates/scaffold/README.md#verification-journeys) as a starting point.
+   For retrofit, map existing verification and preserve its tests and reviewer settings.
 4. Follow the generated instructions end to end on each adopted surface. In web, drive the public journey
    with Playwright, assert the observable outcome and inspect the screenshot or short video from that run.
    For an HTTP API, exercise a running instance with a client such as `curl`. Install Playwright and browser

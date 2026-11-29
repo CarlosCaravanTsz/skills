@@ -20,17 +20,23 @@ every remaining usage.
 | `bun run dev` | Run every app in watch mode. |
 | `bun run check:fast` | Format, lint, boundaries, size, dead code, typecheck, and unit tests. |
 | `bun run check` | `check:fast` plus integration tests (`*.int.test.ts`). |
+| `bun run review:ready <fast\|full> [PR]` | Verify the chosen suite and mark a published GitHub draft ready. |
 | `bun run test:mutate` | Stryker mutation testing on the pure packages (non-blocking in CI). |
 
 ## Commits and review
 
 - Commit runs format, size, and guards on the staged content. Push whenever you want to share progress.
-- Before requesting review, run `bun run check:fast` for docs or changes without integration impact.
-  Run `bun run check` whenever integration applies. Rerun the applicable command after a correction.
+- Use [the verification map](./VERIFICATION_MAP.md) to select the checks and evidence. Push the
+  commit and use an open draft PR. With an authenticated GitHub CLI, run
+  `bun run review:ready fast` for docs or changes without integration impact, or
+  `bun run review:ready full` when integration applies. Pass a PR number or URL to select a PR
+  explicitly. The command verifies a clean worktree and checks that its commit matches the published
+  PR head before marking the draft ready. Use the applicable suite again after corrections.
 - Successful local checks can be reused for the same worktree content and dependency installation.
   Run `QUALITY_CHECK_FRESH=1 bun run check` after changes to ignored inputs or external services.
-- Draft PRs run the fast gate. Add the `ci:integration` label to run integration and build on a draft.
-  CI tests the merge commit for ready PRs and reports the required `merge-gate` result.
+- `review:ready` controls the local transition to ready. Draft PRs run the fast gate. Add the
+  `ci:integration` label to run integration and build on a draft. GitHub CI tests the merge commit for
+  ready PRs and reports `merge-gate`. Require that check in the repository's branch protection.
 
 ## Paved path (one way to do each thing)
 
@@ -47,7 +53,8 @@ Judgement rules that tooling cannot enforce live in [CODING_STANDARDS.md](./CODI
 
 ## Verification journeys
 
-Use [the project verification map](./VERIFICATION_MAP.md) to select journeys affected by the diff. These
+Use [the project verification map](./VERIFICATION_MAP.md) to select journeys affected by the diff and
+follow the [allocation journey skill](./.agents/skills/verify-allocation-journeys/SKILL.md). These
 examples use public entry points and fixed allocation inputs. Run them from an installed consumer at the
 commit you want to verify. Check that `git status --short` is empty before recording the revision.
 Choose unused local ports if the defaults below are occupied.
@@ -66,9 +73,15 @@ printf '%s\n' "$revision" > "$evidence/revision.txt"
 
 ### Web allocation
 
-Start the web app in a dedicated terminal with
-`bun run --cwd apps/web dev --hostname 127.0.0.1 --port 43158`. Wait for Next.js to report readiness
-at that address. In the evidence terminal, install Chromium for this journey and open the page through
+Build and start the web app in a dedicated terminal. This keeps the worktree clean because the Next.js
+development server generates `apps/web/AGENTS.md`.
+
+```sh
+bun run --cwd apps/web build
+bun run --cwd apps/web start --hostname 127.0.0.1 --port 43158
+```
+
+Wait for Next.js to report readiness at that address. In the evidence terminal, install Chromium and open the page through
 Playwright. The screenshot command waits for the exact visible result before capturing it.
 
 ```sh
@@ -81,6 +94,7 @@ bunx --package playwright@1.65.1 playwright screenshot --timeout 15000 \
 Open the PNG and confirm that the allocation is visible. Record the tested revision, the expected and
 observed text, and the PNG location in the handoff. Stop the launched web server with Ctrl-C in its
 terminal, then open the retained PNG again.
+Confirm that `git status --short` is still empty after the run.
 
 ### HTTP allocation
 

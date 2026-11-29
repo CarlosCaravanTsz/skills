@@ -42,7 +42,8 @@
     "test:mutate": "turbo run test:mutate",
     "check:fast:run": "bun run fmt:check && bun run lint && bun run lint:boundaries && bun run lint:size && bun run lint:deadcode && bun run typecheck && bun run test:unit",
     "check:fast": "node scripts/check-quality.mjs bun check:fast:run",
-    "check": "node scripts/check-quality.mjs bun check:fast:run test:integration"
+    "check": "node scripts/check-quality.mjs bun check:fast:run test:integration",
+    "review:ready": "node scripts/review-ready.mjs bun"
   },
   "devDependencies": {
     "@effect/tsgo": "0.74.1",

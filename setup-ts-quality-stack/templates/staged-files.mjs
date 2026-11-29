@@ -1,6 +1,16 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 
@@ -13,15 +23,18 @@ const LOCKFILES = [
   "package-lock.json",
   "npm-shrinkwrap.json",
 ]
-const FORMATTABLE = /\.(ts|tsx|js|jsx|mjs|cjs|json|jsonc|css|html)$/
-const SUPPORT_FILES = new Set([
-  ".oxfmtrc.json",
-  ".oxfmtrc.jsonc",
-  ".gitignore",
-  ".prettierignore",
-  "scripts/check-file-size.mjs",
-  "scripts/file-size-allowlist.json",
-])
+const FORMATTABLE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|json|jsonc|css|html)$/
+const AUTO_CONFIGS = [".oxfmtrc.json", ".oxfmtrc.jsonc", "oxfmt.config.ts", "oxfmt.config.mts"]
+const EXPLICIT_CONFIGS = [
+  ".oxfmtrc.mjs",
+  ".oxfmtrc.js",
+  ".oxfmtrc.cjs",
+  "oxfmt.config.mjs",
+  "oxfmt.config.js",
+  "oxfmt.config.cjs",
+]
+const IGNORE_FILES = new Set([".editorconfig", ".gitignore", ".prettierignore"])
+const SIZE_FILES = new Set(["scripts/check-file-size.mjs", "scripts/file-size-allowlist.json"])
 const FORBIDDEN = [
   /(^|\/)\.next\//,
   /(^|\/)\.turbo\//,
@@ -56,6 +69,41 @@ function reject(message, files = []) {
   console.error(`✗ Pre-commit blocked: ${message}`)
   for (const file of files) console.error(`  - ${file}`)
   process.exit(1)
+}
+
+function inside(root, file) {
+  const relative = path.relative(root, file)
+  return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)
+}
+
+function linkModules(snapshot, directory) {
+  const actual = path.join(ROOT, directory, "node_modules")
+  const staged = path.join(snapshot, directory, "node_modules")
+  if (!existsSync(actual) || existsSync(staged)) return
+
+  // Installed third-party dependencies can be shared with the worktree. Redirect workspace package
+  // links to the snapshot so config imports by package name also read staged files.
+  function linkEntries(source, destination) {
+    mkdirSync(destination, { recursive: true })
+    for (const entry of readdirSync(source)) {
+      const installed = path.join(source, entry)
+      const linked = path.join(destination, entry)
+      const stat = lstatSync(installed)
+      if (source === actual && entry.startsWith("@") && stat.isDirectory()) {
+        linkEntries(installed, linked)
+        continue
+      }
+      let target = installed
+      if (stat.isSymbolicLink() && existsSync(installed)) {
+        const resolved = realpathSync.native(installed)
+        const relative = path.relative(ROOT, resolved)
+        if (inside(ROOT, resolved) && !relative.split(path.sep).includes("node_modules"))
+          target = path.join(snapshot, relative)
+      }
+      symlinkSync(target, linked, stat.isDirectory() ? "junction" : undefined)
+    }
+  }
+  linkEntries(actual, staged)
 }
 
 const diff = git("diff", "--cached", "--no-renames", "--name-status", "-z")
@@ -115,26 +163,97 @@ if (migrations && process.env.ALLOW_MIGRATION_EDIT !== "1") {
 if (!staged.some((file) => FORMATTABLE.test(file))) process.exit(0)
 
 // Copy raw Git blobs so checkout filters and unstaged configuration cannot change the result.
-const index = git("ls-files", "--stage", "-z").toString("utf8").split("\0").filter(Boolean)
+const index = new Map()
+for (const entry of git("ls-files", "--stage", "-z").toString("utf8").split("\0").filter(Boolean)) {
+  const tab = entry.indexOf("\t")
+  const [mode, blob, stage] = entry.slice(0, tab).split(" ")
+  if (stage === "0" && (mode.startsWith("100") || mode === "120000"))
+    index.set(entry.slice(tab + 1), { mode, blob })
+}
+
+const explicit = process.env.OXFMT_CONFIG
+if (explicit && !inside(ROOT, path.resolve(ROOT, explicit)))
+  reject("OXFMT_CONFIG must refer to a file in the repository.")
+const config = explicit
+  ? path.relative(ROOT, path.resolve(ROOT, explicit))
+  : AUTO_CONFIGS.some((file) => index.has(file))
+    ? undefined
+    : EXPLICIT_CONFIGS.find((file) => index.has(file))
+if (explicit && !index.has(config)) reject("OXFMT_CONFIG must refer to a file in the index.")
+
+const checked = staged.filter(
+  (file) => FORMATTABLE.test(file) && index.get(file)?.mode.startsWith("100"),
+)
+if (checked.length === 0) process.exit(0)
+
+const checkDirectories = new Set(["."])
+for (const file of checked) {
+  let directory = path.posix.dirname(file)
+  while (!checkDirectories.has(directory)) {
+    checkDirectories.add(directory)
+    directory = path.posix.dirname(directory)
+  }
+}
+const configs = config
+  ? [config]
+  : [...checkDirectories]
+      .flatMap((directory) => AUTO_CONFIGS.map((name) => path.posix.join(directory, name)))
+      .filter((file) => index.has(file))
+const configBlobs = new Map()
+let needsProjectFiles = false
+for (const file of configs) {
+  const { mode, blob } = index.get(file)
+  const contents = git("cat-file", "blob", blob)
+  configBlobs.set(file, contents)
+  // Loaded configs and Tailwind plugins can import arbitrary repository files.
+  if (
+    mode === "120000" ||
+    !/\.jsonc?$/.test(file) ||
+    /"sortTailwindcss"\s*:\s*(true|\{)/.test(contents)
+  )
+    needsProjectFiles = true
+}
+
 const snapshot = mkdtempSync(path.join(tmpdir(), "staged-"))
 let status = 0
 try {
-  const targets = new Set(staged)
-  const checked = []
-  for (const entry of index) {
-    const tab = entry.indexOf("\t")
-    const [mode, blob, stage] = entry.slice(0, tab).split(" ")
-    const file = entry.slice(tab + 1)
-    const changed = targets.has(file) && FORMATTABLE.test(file)
-    if (stage !== "0" || !mode.startsWith("100")) continue
-    // Tailwind formatters can load a stylesheet and its CSS imports relative to the config.
-    if (!changed && !SUPPORT_FILES.has(file) && !file.endsWith(".css")) continue
+  const targets = new Set(checked)
+  const packages = new Set(["."])
+  for (const [file, { mode, blob }] of index) {
+    const base = path.posix.basename(file)
+    if (
+      !needsProjectFiles &&
+      !targets.has(file) &&
+      !configBlobs.has(file) &&
+      !SIZE_FILES.has(file) &&
+      !IGNORE_FILES.has(base)
+    )
+      continue
     const destination = path.join(snapshot, file)
+    const contents = configBlobs.get(file) ?? git("cat-file", "blob", blob)
     mkdirSync(path.dirname(destination), { recursive: true })
-    writeFileSync(destination, git("cat-file", "blob", blob))
-    if (changed) checked.push(file)
+    if (mode === "120000") {
+      const target = contents.toString("utf8")
+      if (
+        !path.isAbsolute(target) &&
+        inside(snapshot, path.resolve(path.dirname(destination), target))
+      ) {
+        symlinkSync(target, destination)
+      } else if (configBlobs.has(file)) {
+        throw new Error(
+          `The staged Oxfmt configuration must resolve within the repository: ${file}`,
+        )
+      }
+      continue
+    }
+    writeFileSync(destination, contents, { mode: mode === "100755" ? 0o755 : 0o644 })
+    if (base === "package.json") packages.add(path.posix.dirname(file))
   }
   if (checked.length > 0) {
+    for (const file of configs) {
+      if (!existsSync(path.join(snapshot, file)))
+        throw new Error(`Stage the Oxfmt configuration and its link target together: ${file}`)
+    }
     status = run(
       process.execPath,
       [path.join(snapshot, "scripts", "check-file-size.mjs"), ...checked],
@@ -144,12 +263,13 @@ try {
     )
     if (status === 0) {
       const modules = path.join(ROOT, "node_modules")
-      if (existsSync(modules)) symlinkSync(modules, path.join(snapshot, "node_modules"), "junction")
+      if (needsProjectFiles) {
+        for (const directory of packages) linkModules(snapshot, directory)
+      } else if (existsSync(modules)) {
+        symlinkSync(modules, path.join(snapshot, "node_modules"), "junction")
+      }
       const args = ["--check", "--no-error-on-unmatched-pattern"]
-      const config = [".oxfmtrc.json", ".oxfmtrc.jsonc"].find((file) =>
-        existsSync(path.join(snapshot, file)),
-      )
-      if (config) args.push("-c", config)
+      if (config) args.push("-c", `./${config}`)
       status = run(
         "sh",
         ["-c", 'exec oxfmt "$@"', "oxfmt", ...args, "--", ...checked.map((file) => `./${file}`)],
