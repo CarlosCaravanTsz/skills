@@ -217,10 +217,17 @@ test("changes to a linked workspace's ignored build output invalidate checks", (
   mkdirSync(path.join(root, "packages/dep/dist"), { recursive: true })
   mkdirSync(path.join(root, "node_modules"))
   symlinkSync("../packages/dep", path.join(root, "node_modules/dep"), "dir")
-  put(".gitignore", "node_modules/\ndist/\n")
+  put(".gitignore", "node_modules/\ndist/\n.turbo/\n")
   put("package.json", JSON.stringify({ scripts: { verify: "node verify.cjs" } }))
   put("packages/dep/package.json", JSON.stringify({ main: "dist/index.cjs" }))
-  put("verify.cjs", 'require("node:assert/strict").equal(require("dep"), 42)\n')
+  put(
+    "verify.cjs",
+    `const fs = require("node:fs")
+fs.mkdirSync("packages/dep/.turbo", { recursive: true })
+fs.writeFileSync("packages/dep/.turbo/test.log", "ran verify\\n")
+require("node:assert/strict").equal(require("dep"), 42)
+`,
+  )
   put("packages/dep/dist/index.cjs", "module.exports = 42\n")
   copyFileSync(new URL("check-quality.mjs", templates), path.join(root, "check-quality.mjs"))
   const check = () => command(root, "node", "check-quality.mjs", "npm", "verify")
