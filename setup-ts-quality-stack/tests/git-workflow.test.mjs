@@ -176,10 +176,14 @@ test("git commit checks the staged source and formatter configuration", (t) => {
     "export const result = { ok: true }\n",
   )
 
+  succeeds(command(root, "git", "restore", ".oxfmtrc.json"))
   put("source.ts", `export const result = "${"x".repeat(22_000)}"\n`)
+  succeeds(command(root, "npm", "exec", "--", "oxfmt", "source.ts"))
   succeeds(command(root, "git", "add", "source.ts"))
   put("source.ts", "export const result = { ok: true }\n")
   put("scripts/file-size-allowlist.json", '{"source.ts": 24000}\n')
+  const sizeChecker = readFileSync(path.join(root, "scripts/check-file-size.mjs"), "utf8")
+  put("scripts/check-file-size.mjs", sizeChecker.replace("MAX_TOKENS = 5500", "MAX_TOKENS = 10000"))
   const tooLarge = command(root, "git", "commit", "-m", "oversized staged source")
   assert.notEqual(tooLarge.status, 0)
   assert.match(tooLarge.output, /exceeds max.*5500 tokens/)

@@ -19,6 +19,7 @@ const SUPPORT_FILES = new Set([
   ".oxfmtrc.jsonc",
   ".gitignore",
   ".prettierignore",
+  "scripts/check-file-size.mjs",
   "scripts/file-size-allowlist.json",
 ])
 const FORBIDDEN = [
@@ -136,7 +137,7 @@ try {
   if (checked.length > 0) {
     status = run(
       process.execPath,
-      [path.join(ROOT, "scripts", "check-file-size.mjs"), ...checked],
+      [path.join(snapshot, "scripts", "check-file-size.mjs"), ...checked],
       {
         env: { ...process.env, FILE_SIZE_CONTENT_ROOT: snapshot },
       },
