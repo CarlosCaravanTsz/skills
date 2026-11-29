@@ -5,7 +5,7 @@
   "workspaces": {
     ".": {
       "entry": ["scripts/*.mjs"],
-      "ignoreDependencies": ["@swc/core", "oxlint-tsgolint"]
+      "ignoreDependencies": ["@swc/core"]
     },
     "apps/web": {},
     "apps/api": {

@@ -44,6 +44,7 @@ oxfmt `internalPattern`, oxlint `@org/**`, `transpilePackages`). Then copy into 
 | Template | Destination |
 | --- | --- |
 | `oxfmtrc.json`, `oxlintrc.json` | `.oxfmtrc.json`, `.oxlintrc.json` |
+| `oxlintrc.effect.json`, `lint-effect.mjs` | `.oxlintrc.effect.json`, `scripts/lint-effect.mjs` |
 | `dependency-cruiser.workspaces.cjs` | `.dependency-cruiser.cjs` |
 | `knip.json` | `knip.json` |
 | `check-file-size.mjs`, `check-workspace-deps.mjs`, `staged-files.mjs`, `check-quality.mjs` | `scripts/` |
@@ -82,6 +83,12 @@ With the detected package manager, at the root: `oxfmt`, `oxlint`, `oxlint-tsgol
 `vitest`, `fast-check`, `@stryker-mutator/core`, `@stryker-mutator/vitest-runner`. Under an isolated linker,
 declare test tooling in **each** workspace that uses it.
 
+For TS + Effect, install `typescript`, `@effect/tsgo`, `oxlint` and `oxlint-tsgolint` at the root as a compatible
+set. Use the scaffold pins or verify the installed versions. Use the same TypeScript version in the root and
+workspaces. If adopting a community rule, install `oxlint-plugin-effect` and its Effect peer at the lint root.
+Match the workspaces' Effect version under an isolated linker.
+[Effect compatibility matrix](https://github.com/Effect-TS/tsgo#supported-package-versions)
+
 **Done when:** every dependency is declared where it is used.
 
 ## 4. Configure formatting, linting, boundaries and dead code
@@ -93,6 +100,16 @@ rules by `name`, keep the repo's stricter settings, and report every conflict an
 2. **`.oxlintrc.json`**: keep `options.typeAware: true` and run `oxlint --type-aware`. Drop the
    `react`/`jsx-a11y`/`nextjs` plugins without React. Point the purity override at the real pure package. Add
    vendor paths to `ignorePatterns`.
+   - For TS + Effect, copy `.oxlintrc.effect.json` and `scripts/lint-effect.mjs` from the templates. Align the
+     Effect config's source exclusions with the consumer's generated and vendor paths. Add `lint:effect` as
+     `node scripts/lint-effect.mjs`. In retrofit, append the consumer's `run lint:effect` command to its
+     existing `lint` using `&&`, preserving existing rules, CLI flags and warning thresholds. Keep ordinary
+     `tsc` in `typecheck`. If the Effect editor plugin is configured, set its `diagnostics` option to `false`.
+   - Include the community override only where its rule was selected. The scaffold opts into
+     `effect/noUnboundedRetry` for API production TypeScript. Choose the actual consumer scope and prove a
+     valid case and a blocked case for every rule before adopting it as an error.
+   - Run the Effect probes with `lint` and `typecheck`. Review advisory findings before promoting a rule.
+     [Effect lint and consumer probes](./references/toolchain-notes.md#effect-lint)
 3. **`.dependency-cruiser.cjs`**: use `dependency-cruiser.workspaces.cjs` for monorepos, or
    `dependency-cruiser.src-packages.cjs` (set `PACKAGES_ROOT`) for single-app repos.
    - Block 1 (interface rules) is generic: do not edit it.
@@ -200,6 +217,38 @@ and a documentary PR report the expected jobs. Observe an applicable failure at 
 
 **Done when:** both files exist and the agent-instructions file links to them.
 
+## 8a. Generate project-local verification
+
+1. Copy [the verification map template](./templates/VERIFICATION_MAP.md) to `VERIFICATION_MAP.md` in the
+   consumer, or add these sections to its existing map. Link the map from the project's agent instructions.
+2. Run pstack's [`create-verification-skill`](https://github.com/cursor/plugins/tree/main/pstack/skills/create-verification-skill)
+   for the project's public surfaces. If the host has no pstack command, apply the upstream
+   [generator instructions](https://raw.githubusercontent.com/cursor/plugins/main/pstack/skills/create-verification-skill/SKILL.md)
+   in the current session and write the generated skill under the consumer's agent skill directory. Reuse the
+   project's commands, harnesses and fixtures. Give each generated skill exact launch, doctor, drive, evidence
+   and cleanup instructions for isolated test data. Use a distinct name for functional journeys when a
+   formal skill already uses the application name (for example, `verify-allocation-journeys`).
+3. Add the generated feature entries to the map by reference. Record the behavior and its supporting code,
+   including shared packages, contracts, configuration and data used by the outcome. Use the
+   [scaffold's allocation journeys](./templates/scaffold/README.md#verification-journeys) as a starting point
+   for greenfield. For retrofit, map existing verification and preserve its tests and reviewer settings.
+4. Follow the generated instructions end to end on each adopted surface. In web, drive the public journey
+   with Playwright, assert the observable outcome and inspect the screenshot or short video from that run.
+   For an HTTP API, exercise a running instance with a client such as `curl`. Install Playwright and browser
+   binaries only where a web journey needs them. Record the expected and observed results and confirm the
+   artifacts remain accessible after cleanup.
+5. Promote a journey protecting a durable regression to a repeatable assertion using the consumer's test
+   setup. Give it isolated fixtures, cleanup and a failing result on regression. For the scaffold's HTTP
+   example, run `bun run test:integration` locally and in the applicable CI job.
+
+Before requesting review, use the map to explain the journeys selected for the diff, including indirect
+impact. For non-trivial changes, send the diff, check results and evidence to the reviewers configured by the
+consumer. Use the map's handoff to refresh affected evidence and repeat review after blocking findings or
+substantial corrections.
+
+**Done when:** the consumer has a maintained map, at least one proven journey for each adopted surface with
+artifacts accessible after teardown, and a way to package the diff and evidence for its configured reviewers.
+
 ## 9. Prove every check bites (on a clean checkout)
 
 A gate you have never seen fail is not a gate. Run each probe, watch it fail **with the named rule**, revert it,
@@ -232,3 +281,30 @@ and watch it pass. The skill is finished only when all of them have been observe
 
 **Done when:** every probe above was observed failing for the right reason, every temporary change is reverted,
 and `check:fast` passes cleanly.
+
+## Formal verification of high-impact guarantees
+
+Read the consumer's verification map for every change. Select every invariant whose implementation, callers,
+runtime assumptions, or verification changed, including indirect effects of the diff. Add an entry when the
+change introduces a new high-impact guarantee. Record the selection and rationale in the PR.
+
+For a new entry, invoke pstack's
+[`/create-formal-verification-skill`](https://github.com/cursor/plugins/tree/main/pstack/skills/create-formal-verification-skill)
+in the consumer, naming the guarantee and its code. Where pstack is unavailable as a plugin, follow the
+[generator's SKILL.md](https://raw.githubusercontent.com/cursor/plugins/main/pstack/skills/create-formal-verification-skill/SKILL.md)
+as an agent workflow. Choose a verification tool for the property and keep the generated skill and a versioned
+verification command in the project. Link the skill from the map's formal verification section. Record the
+property, code paths and symbols, assumptions and bounds, and the code revision at which they were checked.
+
+For greenfield, the scaffold includes [the allocation invariant](./templates/scaffold/docs/formal-verification.md#allocation-conservation)
+and its [project-local skill](./templates/scaffold/.agents/skills/verify-allocation/SKILL.md).
+Follow them with the installed consumer and use its first verified commit as the sync revision. For retrofit,
+generate a skill for the consumer's own guarantee and link it from its map.
+
+Run the documented command before review. For a new invariant, change the real implementation in a scratch copy
+to violate the guarantee, confirm that the same command fails with a relevant counterexample, then restore the
+implementation and rerun. Attach the revision, command, expected and observed results, and mutation diff to the
+review evidence. After later implementation or assumption changes, review correspondence with the code, rerun
+the applicable check and refresh the evidence. Use pstack's
+[`/maintain-formal-verification-skill`](https://github.com/cursor/plugins/tree/main/pstack/skills/maintain-formal-verification-skill)
+when changes landed without that review.

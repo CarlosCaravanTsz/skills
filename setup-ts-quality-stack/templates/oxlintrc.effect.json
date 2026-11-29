@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/@effect/tsgo/oxlint-schema.json",
+  "extends": ["./node_modules/@effect/tsgo/oxlint-presets/recommended.json"],
+  "categories": {
+    "correctness": "off"
+  },
+  "ignorePatterns": [
+    "**/node_modules/**",
+    "**/.next/**",
+    "**/.turbo/**",
+    "**/dist/**",
+    "**/next-env.d.ts",
+    "**/.stryker-tmp/**",
+    "apps/web/components/ui/**",
+    "reports/**",
+    ".agents/**",
+    "scripts/**"
+  ]
+}
