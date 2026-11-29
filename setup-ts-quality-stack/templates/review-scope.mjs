@@ -5,6 +5,7 @@ const documentation =
 
 const gitOutput = { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }
 
+/** @public Used by the consumer's GitHub Actions workflow. */
 export function requiresIntegration(...revisions) {
   const changes = execFileSync(
     "git",
