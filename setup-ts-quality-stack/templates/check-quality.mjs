@@ -2,7 +2,15 @@
 
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import path from "node:path"
 
 const [runner, ...checks] = process.argv.slice(2)
@@ -55,12 +63,26 @@ function fingerprint() {
     if (path.basename(file) === "package.json") packages.add(path.dirname(file))
   }
   for (const directory of packages) {
+    // Vitest and other tools create dot-directories inside node_modules during a check.
+    // Record package entries and installer state without using the parent directory timestamp.
+    const modules = path.join(directory, "node_modules")
+    const install = fileStat(modules)
+    hash.update(JSON.stringify([modules, install?.ino]))
+    if (install?.isDirectory()) {
+      for (const entry of readdirSync(modules).sort()) {
+        if (entry.startsWith(".")) continue
+        const dependency = path.join(modules, entry)
+        const stat = fileStat(dependency)
+        hash.update(JSON.stringify([dependency, stat?.ino, stat?.ctimeMs]))
+      }
+    }
     for (const installPath of [
-      "node_modules",
       "node_modules/.bin",
       "node_modules/.bun",
       "node_modules/.pnpm",
       "node_modules/.package-lock.json",
+      "node_modules/.modules.yaml",
+      "node_modules/.yarn-integrity",
       ".pnp.cjs",
       ".pnp.loader.mjs",
     ]) {

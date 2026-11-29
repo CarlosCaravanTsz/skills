@@ -71,6 +71,8 @@ test("an npm retrofit reuses successful checks and reruns them when source or th
     "existing.test.cjs",
     `const { test } = require("node:test")
 const assert = require("node:assert/strict")
+const { mkdirSync } = require("node:fs")
+mkdirSync("node_modules/.test-cache", { recursive: true })
 test("existing unit proof", () => assert.equal(require("./source.cjs"), 42))
 `,
   )
@@ -83,6 +85,7 @@ test("existing integration proof", () => assert.equal(require("./source.cjs"), 4
   )
   put("source.cjs", "module.exports = 42\n")
   succeeds(command(root, "npm", "install", "--package-lock-only", "--offline", "--ignore-scripts"))
+  mkdirSync(path.join(root, "node_modules"))
 
   copyFileSync(
     new URL("check-quality.mjs", templates),
