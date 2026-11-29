@@ -50,6 +50,11 @@ test("PR events select checks on the merge commit and report a conclusive gate",
     path.join(root, ".github/workflows/ci.yml"),
   )
   copyFileSync(new URL(".node-version", scaffold), path.join(root, ".node-version"))
+  mkdirSync(path.join(root, "scripts"))
+  copyFileSync(
+    new URL("../review-scope.mjs", scaffold),
+    path.join(root, "scripts/review-scope.mjs"),
+  )
   put(
     "package.json",
     JSON.stringify({

@@ -20,7 +20,7 @@ every remaining usage.
 | `bun run dev` | Run every app in watch mode. |
 | `bun run check:fast` | Format, lint, boundaries, size, dead code, typecheck, and unit tests. |
 | `bun run check` | `check:fast` plus integration tests (`*.int.test.ts`). |
-| `bun run review:ready <fast\|full> [PR]` | Verify the chosen suite and mark a published GitHub draft ready. |
+| `bun run review:ready <fast\|full> [PR] [--reviewer login]` | Run the local gate, mark a draft ready, and request review when a reviewer is supplied. |
 | `bun run test:mutate` | Stryker mutation testing on the pure packages (non-blocking in CI). |
 
 ## Commits and review
@@ -28,10 +28,12 @@ every remaining usage.
 - Commit runs format, size, and guards on the staged content. Push whenever you want to share progress.
 - Use [the verification map](./VERIFICATION_MAP.md) to select the checks and evidence. Push the
   commit and use an open draft PR. With an authenticated GitHub CLI, run
-  `bun run review:ready fast` for docs or changes without integration impact, or
+  `bun run review:ready fast` for a documentation-only PR, or
   `bun run review:ready full` when integration applies. Pass a PR number or URL to select a PR
   explicitly. The command verifies a clean worktree and checks that its commit matches the published
-  PR head before marking the draft ready. Use the applicable suite again after corrections.
+  PR head before marking the draft ready. It requires `full` for code, for PRs with the
+  `ci:integration` label, and when the current base is unavailable locally. Pass `--reviewer <login>`
+  to request review after the checks pass, including after corrections on a ready PR.
 - Successful local checks can be reused for the same worktree content and dependency installation.
   Run `QUALITY_CHECK_FRESH=1 bun run check` after changes to ignored inputs or external services.
 - `review:ready` controls the local transition to ready. Draft PRs run the fast gate. Add the

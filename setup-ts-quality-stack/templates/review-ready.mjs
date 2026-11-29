@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 
 import { spawnSync } from "node:child_process"
+import { parseArgs } from "node:util"
+
+import { requiresIntegration } from "./review-scope.mjs"
 
 function fail(message) {
   console.error(message)
@@ -25,21 +28,51 @@ function cleanHead() {
   return run("git", ["rev-parse", "--verify", "HEAD"], true).trim()
 }
 
-const [runner, mode, pr, ...extra] = process.argv.slice(2)
-if (!runner || !["fast", "full"].includes(mode) || pr?.startsWith("-") || extra.length)
-  fail("Usage: node scripts/review-ready.mjs <package manager> <fast|full> [PR number or URL]")
+function permitsFast(pr, head) {
+  if (pr.labels.some(({ name }) => name === "ci:integration")) return false
+  if (!/^[a-f0-9]{40}$/i.test(pr.baseRefOid)) return false
+  try {
+    return !requiresIntegration(`${pr.baseRefOid}...${head}`)
+  } catch {
+    // The remote base may be missing from a shallow or out-of-date checkout.
+    return false
+  }
+}
+
+function verifiedPR(selector, head, mode) {
+  const lookup = ["pr", "view", "--json", "baseRefOid,headRefOid,isDraft,labels,state,url"]
+  if (selector) lookup.push(selector)
+  const pr = JSON.parse(run("gh", lookup, true))
+  if (pr.state !== "OPEN" || !pr.url) fail("Review requires an open GitHub pull request.")
+  if (pr.headRefOid !== head)
+    fail(
+      "The published PR head differs from the verified commit. Push the commit or select its PR.",
+    )
+  if (mode === "fast" && !permitsFast(pr, head))
+    fail("This PR requires the full verification suite. Run review:ready full.")
+  return pr
+}
+
+const { positionals, values } = parseArgs({
+  allowPositionals: true,
+  options: { reviewer: { type: "string" } },
+})
+const [runner, mode, selector] = positionals
+if (
+  !runner ||
+  !["fast", "full"].includes(mode) ||
+  selector?.startsWith("-") ||
+  positionals.length > 3
+)
+  fail("Usage: node scripts/review-ready.mjs <package manager> <fast|full> [PR] [--reviewer login]")
 
 const checkedHead = cleanHead()
+const initial = verifiedPR(selector, checkedHead, mode)
 run(runner, ["run", mode === "fast" ? "check:fast" : "check"])
 
-const lookup = ["pr", "view", "--json", "headRefOid,isDraft,state,url"]
-if (pr) lookup.push(pr)
-const published = JSON.parse(run("gh", lookup, true))
+const published = verifiedPR(initial.url, checkedHead, mode)
 if (cleanHead() !== checkedHead)
   fail("Local HEAD moved during verification. Run review:ready again for the current commit.")
-if (published.headRefOid !== checkedHead)
-  fail("The published PR head differs from the verified commit. Push the commit or select its PR.")
-if (published.state !== "OPEN" || !published.url)
-  fail("Review requires an open GitHub pull request.")
 if (published.isDraft) run("gh", ["pr", "ready", published.url])
-else console.log("The verified PR is already ready for review.")
+if (values.reviewer) run("gh", ["pr", "edit", published.url, "--add-reviewer", values.reviewer])
+else if (!published.isDraft) console.log("The verified PR is already ready for review.")

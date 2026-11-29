@@ -43,11 +43,8 @@ jobs:
             echo "integration=false" >> "$GITHUB_OUTPUT"
           else
             node --input-type=module >> "$GITHUB_OUTPUT" <<'JS'
-          import { execFileSync } from "node:child_process"
-          const diff = execFileSync("git", ["diff", "--no-renames", "--name-only", "-z", "HEAD^1", "HEAD"], { encoding: "utf8" })
-          const docs = /^(?:(?:[^/]+\/)*README\.md|(?:CHANGELOG|CONTRIBUTING)\.md|docs\/.+\.(?:md|rst|adoc))$/i
-          const integration = diff.split("\0").filter(Boolean).some((file) => !docs.test(file))
-          console.log(`integration=${integration}`)
+          import { requiresIntegration } from "./scripts/review-scope.mjs"
+          console.log(`integration=${requiresIntegration("HEAD^1", "HEAD")}`)
           JS
           fi
       - uses: actions/cache@v4

@@ -48,7 +48,7 @@ oxfmt `internalPattern`, oxlint `@org/**`, `transpilePackages`). Then copy into 
 | `dependency-cruiser.workspaces.cjs` | `.dependency-cruiser.cjs` |
 | `knip.json` | `knip.json` |
 | `check-file-size.mjs`, `check-workspace-deps.mjs`, `staged-files.mjs`, `check-quality.mjs` | `scripts/` |
-| `review-ready.mjs` | `scripts/` |
+| `review-ready.mjs`, `review-scope.mjs` | `scripts/` |
 | `pre-commit`, `pre-push` | `.githooks/` |
 | `stryker.config.mjs`, `vitest.mutation.config.ts` | `packages/core/` |
 | `packages-README.md` | `packages/README.md` |
@@ -130,8 +130,9 @@ rules by `name`, keep the repo's stricter settings, and report every conflict an
      Keep existing full checks in the appropriate phase. If the project has no integration suite, use
      `check:fast` for reviews and adapt the CI integration job to the remaining applicable jobs.
    - For GitHub, `review:ready` runs `node scripts/review-ready.mjs <package-manager>` and accepts
-     `fast` or `full` with an optional PR number or URL. For other review systems, integrate the selected
-     check and published revision check into the consumer's existing review entry point.
+     `fast` or `full` with an optional PR number or URL and `--reviewer <login>`. Install both review
+     scripts. For other review systems, integrate the selected check and published revision check
+     into the consumer's existing review entry point.
    - Install `prepare` from the scaffold only when setting up `.githooks`. In a retrofit, keep the
      existing `prepare` script and hook installer, and add the new commit checks to the existing hook.
    - Do not add tsconfig path aliases: workspaces import each other by package name only.
@@ -174,15 +175,14 @@ seam into this shape, or add a `packages/example/` only when the repo has no pac
    to disable that guard. The default guards `supabase/migrations`.
 3. A branch push can share work in progress. Remove the old template's `check:fast` pre-push call during
    adoption and keep any project-specific hook behavior. The greenfield hook prints a reminder.
-4. Use the verification map to choose `fast` for docs or changes without integration impact, or
-   `full` when integration applies, including indirect impact. In the GitHub scaffold, push the clean
-   commit, open a draft and run `bun run review:ready <fast|full>`. The command runs the selected suite
-   and compares the verified worktree commit with the published PR head before marking the draft ready.
-   Run the applicable suite before requesting review of later corrections. GitHub protects the merge
-   through the required CI check on every applicable PR event.
+4. Use the verification map to identify integration impact, including indirect effects. In the GitHub
+   scaffold, push the clean commit, open a draft and run `bun run review:ready <fast|full>`. The command
+   checks the published head and allows `fast` only for changes classified as documentary without
+   `ci:integration`. Choose `full` if the map calls for integration. Pass `--reviewer <login>` to request
+   or re-request a GitHub review after the checks pass, including for later corrections.
 5. Successful local phases are reusable for the same worktree files, runner and dependency installation.
-   Changes to source, configuration, manifests, lockfiles or installed dependency files invalidate the
-   result. Installs with dependency links whose targets cannot be tracked run checks each time. Use
+   Changes to source, configuration, manifests, lockfiles, installed files or linked workspace output
+   invalidate the result. Installs with links whose targets cannot be tracked run checks each time. Use
    `QUALITY_CHECK_FRESH=1` if an ignored input or external service changed. CI runs without the local cache.
 6. In greenfield, `chmod +x .githooks/* scripts/*.mjs`, then run `prepare`. In a retrofit, use the
    existing install command and keep its configured hooks path.
@@ -206,7 +206,8 @@ seam into this shape, or add a `packages/example/` only when the repo has no pac
    On a draft, apply the `ci:integration` label to request integration and build early. On a ready PR,
    opening, marking ready, and updating run integration and build when applicable. The scaffold treats
    README files, root CHANGELOG and CONTRIBUTING, and prose under `docs/` as documentary changes.
-   Adapt this classification if the project builds or tests those files. Use the stable `merge-gate` check
+   Adapt `scripts/review-scope.mjs` if the project builds or tests those files. The local review command
+   and CI use the same classification. Use the stable `merge-gate` check
    for ready PRs. It reports failure when any applicable job fails and success when a documentary PR
    passes its applicable checks. Keep the workflow eligible for every PR so every ready PR reports this result.
    In a retrofit, preserve existing CI jobs and include their applicable results in the gate.

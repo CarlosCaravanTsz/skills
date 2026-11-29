@@ -211,6 +211,28 @@ test("installed dependency edits and npm rebuild invalidate a successful check",
   assert.match(changedExternal.output, /41 !== 42/)
 })
 
+test("changes to a linked workspace's ignored build output invalidate checks", (t) => {
+  const root = repository(t)
+  const put = (file, contents) => writeFileSync(path.join(root, file), contents)
+  mkdirSync(path.join(root, "packages/dep/dist"), { recursive: true })
+  mkdirSync(path.join(root, "node_modules"))
+  symlinkSync("../packages/dep", path.join(root, "node_modules/dep"), "dir")
+  put(".gitignore", "node_modules/\ndist/\n")
+  put("package.json", JSON.stringify({ scripts: { verify: "node verify.cjs" } }))
+  put("packages/dep/package.json", JSON.stringify({ main: "dist/index.cjs" }))
+  put("verify.cjs", 'require("node:assert/strict").equal(require("dep"), 42)\n')
+  put("packages/dep/dist/index.cjs", "module.exports = 42\n")
+  copyFileSync(new URL("check-quality.mjs", templates), path.join(root, "check-quality.mjs"))
+  const check = () => command(root, "node", "check-quality.mjs", "npm", "verify")
+  succeeds(check())
+  assert.match(check().output, /Reusing successful verify/)
+
+  put("packages/dep/dist/index.cjs", "module.exports = 41\n")
+  const changed = check()
+  assert.notEqual(changed.status, 0, changed.output)
+  assert.match(changed.output, /41 !== 42/)
+})
+
 test("review:ready checks the selected suite on the published clean commit before changing the PR", (t) => {
   const root = repository(t)
   const scaffold = JSON.parse(readFileSync(new URL("scaffold/package.json", templates), "utf8"))
@@ -232,33 +254,51 @@ test("review:ready checks the selected suite on the published clean commit befor
     "suite.cjs",
     `const { existsSync } = require("node:fs")
 console.log("ran " + process.argv[2] + " suite")
-if (existsSync("node_modules/failed-check")) process.exit(7)
+if (existsSync("node_modules/failed-check") ||
+    (process.argv[2] === "full" && existsSync("node_modules/failed-full-check"))) process.exit(7)
 `,
   )
   copyFileSync(new URL("review-ready.mjs", templates), path.join(root, "scripts/review-ready.mjs"))
+  copyFileSync(new URL("review-scope.mjs", templates), path.join(root, "scripts/review-scope.mjs"))
   put(
     "node_modules/.bin/gh",
     `#!/usr/bin/env node
 const assert = require("node:assert/strict")
-const { appendFileSync, readFileSync } = require("node:fs")
+const { appendFileSync, existsSync, readFileSync } = require("node:fs")
 const args = process.argv.slice(2)
 const url = "https://example.test/fixture/consumer/pull/37"
 assert.equal(args[0], "pr")
 if (args[1] === "view") {
-  assert.equal(args.at(-1), "37")
-  console.log(JSON.stringify({ headRefOid: readFileSync("node_modules/published-head", "utf8"), url, state: "OPEN", isDraft: true }))
-} else {
+  assert.ok(["37", url].includes(args.at(-1)))
+  console.log(JSON.stringify({
+    headRefOid: readFileSync("node_modules/published-head", "utf8"),
+    baseRefOid: readFileSync("node_modules/published-base", "utf8"),
+    labels: existsSync("node_modules/integration-label") ? [{ name: "ci:integration" }] : [],
+    url,
+    state: "OPEN",
+    isDraft: !existsSync("node_modules/already-ready"),
+  }))
+} else if (args[1] === "ready") {
   assert.deepEqual(args, ["pr", "ready", url])
   appendFileSync("node_modules/pr-actions", "ready\\n")
   console.log("marked ready")
+} else {
+  assert.deepEqual(args, ["pr", "edit", url, "--add-reviewer", "reviewer"])
+  appendFileSync("node_modules/pr-actions", "requested review\\n")
+  console.log("requested review")
 }
 `,
   )
   succeeds(command(root, "chmod", "+x", "node_modules/.bin/gh"))
   succeeds(command(root, "git", "add", "."))
-  succeeds(command(root, "git", "commit", "-m", "review candidate"))
-  const head = command(root, "git", "rev-parse", "HEAD").output.trim()
-  const ready = (mode) => command(root, "bun", "run", "review:ready", mode, "37")
+  succeeds(command(root, "git", "commit", "-m", "review base"))
+  const revision = () => command(root, "git", "rev-parse", "HEAD").output.trim()
+  put("node_modules/published-base", revision())
+  put("README.md", "Documentation for the consumer.\n")
+  succeeds(command(root, "git", "add", "README.md"))
+  succeeds(command(root, "git", "commit", "-m", "review documentary change"))
+  const head = revision()
+  const ready = (mode, ...args) => command(root, "bun", "run", "review:ready", mode, "37", ...args)
   const actions = path.join(root, "node_modules/pr-actions")
   put("node_modules/published-head", head)
 
@@ -290,6 +330,34 @@ if (args[1] === "view") {
   assert.notEqual(dirty.status, 0)
   assert.match(dirty.output, /clean worktree/)
   assert.equal(existsSync(actions), false)
+  rmSync(path.join(root, "untracked.txt"))
+
+  put("node_modules/integration-label", "")
+  const labeled = ready("fast")
+  assert.notEqual(labeled.status, 0, labeled.output)
+  assert.match(labeled.output, /requires the full/)
+  assert.equal(existsSync(actions), false)
+  rmSync(path.join(root, "node_modules/integration-label"))
+
+  put("implementation.js", "export const value = 42\n")
+  succeeds(command(root, "git", "add", "implementation.js"))
+  succeeds(command(root, "git", "commit", "-m", "review code change"))
+  put("node_modules/published-head", revision())
+  put("node_modules/failed-full-check", "")
+  const code = ready("fast")
+  assert.notEqual(code.status, 0, code.output)
+  assert.match(code.output, /requires the full/)
+  assert.equal(existsSync(actions), false)
+
+  put("node_modules/already-ready", "")
+  const failedRerequest = ready("full", "--reviewer", "reviewer")
+  assert.equal(failedRerequest.status, 7, failedRerequest.output)
+  assert.equal(existsSync(actions), false)
+  rmSync(path.join(root, "node_modules/failed-full-check"))
+  const rerequest = ready("full", "--reviewer", "reviewer")
+  succeeds(rerequest)
+  assert.match(rerequest.output, /ran full suite[\s\S]*requested review/)
+  assert.equal(readFileSync(actions, "utf8"), "requested review\n")
 })
 
 test("git commit checks the staged source and formatter configuration", (t) => {

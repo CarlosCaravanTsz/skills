@@ -43,7 +43,7 @@ function fingerprintDependencies(hash, root, packages) {
   const installed = new Set()
   const links = []
 
-  function visit(file, stat) {
+  function visit(file, stat, workspaceFiles = false) {
     const relative = path.relative(root, file)
     const identity = [relative, stat.dev, stat.ino, stat.mode]
     if (stat.isSymbolicLink()) {
@@ -63,6 +63,7 @@ function fingerprintDependencies(hash, root, packages) {
     // without including timestamp changes from known tool cache directories.
     hash.update(JSON.stringify(identity))
     for (const entry of readdirSync(file).sort()) {
+      if (workspaceFiles && (entry === "node_modules" || entry === ".git")) continue
       const child = path.join(file, entry)
       const childStat = fileStat(child)
       if (!childStat) return false
@@ -72,7 +73,7 @@ function fingerprintDependencies(hash, root, packages) {
         childStat.isDirectory()
       )
         continue
-      if (!visit(child, childStat)) return false
+      if (!visit(child, childStat, workspaceFiles)) return false
     }
     return true
   }
@@ -89,9 +90,15 @@ function fingerprintDependencies(hash, root, packages) {
     if (!stat) continue
     if (!stat.isDirectory() || !visit(modules, stat)) return false
   }
-  // Bun and npm can link to workspace packages whose files are already fingerprinted. Links to
-  // external installs or untracked targets cannot establish reuse.
-  return links.every((target) => installed.has(target) || packages.has(target))
+  // Workspace links may resolve to ignored build output. Include those files alongside the
+  // installed packages. The workspace's node_modules has already been visited separately.
+  for (const target of links) {
+    if (installed.has(target)) continue
+    if (!packages.has(target)) return false
+    const stat = fileStat(target)
+    if (!stat?.isDirectory() || !visit(target, stat, true)) return false
+  }
+  return true
 }
 
 // Cache against the worktree the scripts actually read. Ignored output (including test and
