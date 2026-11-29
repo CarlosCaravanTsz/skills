@@ -44,6 +44,7 @@ oxfmt `internalPattern`, oxlint `@org/**`, `transpilePackages`). Then copy into 
 | Template | Destination |
 | --- | --- |
 | `oxfmtrc.json`, `oxlintrc.json` | `.oxfmtrc.json`, `.oxlintrc.json` |
+| `oxlintrc.effect.json`, `lint-effect.mjs` | `.oxlintrc.effect.json`, `scripts/lint-effect.mjs` |
 | `dependency-cruiser.workspaces.cjs` | `.dependency-cruiser.cjs` |
 | `knip.json` | `knip.json` |
 | `check-file-size.mjs`, `check-workspace-deps.mjs`, `staged-files.mjs` | `scripts/` |
@@ -81,6 +82,12 @@ With the detected package manager, at the root: `oxfmt`, `oxlint`, `oxlint-tsgol
 `vitest`, `fast-check`, `@stryker-mutator/core`, `@stryker-mutator/vitest-runner`. Under an isolated linker,
 declare test tooling in **each** workspace that uses it.
 
+For TS + Effect, install `typescript`, `@effect/tsgo`, `oxlint` and `oxlint-tsgolint` at the root as a compatible
+set. Use the scaffold pins or verify the installed versions. Use the same TypeScript version in the root and
+workspaces. If adopting a community rule, install `oxlint-plugin-effect` and its Effect peer at the lint root.
+Match the workspaces' Effect version under an isolated linker.
+[Effect compatibility matrix](https://github.com/Effect-TS/tsgo#supported-package-versions)
+
 **Done when:** every dependency is declared where it is used.
 
 ## 4. Configure formatting, linting, boundaries and dead code
@@ -92,6 +99,16 @@ rules by `name`, keep the repo's stricter settings, and report every conflict an
 2. **`.oxlintrc.json`**: keep `options.typeAware: true` and run `oxlint --type-aware`. Drop the
    `react`/`jsx-a11y`/`nextjs` plugins without React. Point the purity override at the real pure package. Add
    vendor paths to `ignorePatterns`.
+   - For TS + Effect, copy `.oxlintrc.effect.json` and `scripts/lint-effect.mjs` from the templates. Align the
+     Effect config's source exclusions with the consumer's generated and vendor paths. Add `lint:effect` as
+     `node scripts/lint-effect.mjs`. In retrofit, append the consumer's `run lint:effect` command to its
+     existing `lint` using `&&`, preserving existing rules, CLI flags and warning thresholds. Keep ordinary
+     `tsc` in `typecheck`. If the Effect editor plugin is configured, set its `diagnostics` option to `false`.
+   - Include the community override only where its rule was selected. The scaffold opts into
+     `effect/noUnboundedRetry` for API production TypeScript. Choose the actual consumer scope and prove a
+     valid case and a blocked case for every rule before adopting it as an error.
+   - Run the Effect probes with `lint` and `typecheck`. Review advisory findings before promoting a rule.
+     [Effect lint and consumer probes](./references/toolchain-notes.md#effect-lint)
 3. **`.dependency-cruiser.cjs`**: use `dependency-cruiser.workspaces.cjs` for monorepos, or
    `dependency-cruiser.src-packages.cjs` (set `PACKAGES_ROOT`) for single-app repos.
    - Block 1 (interface rules) is generic: do not edit it.
