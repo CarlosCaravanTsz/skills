@@ -15,6 +15,7 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 
 const ROOT = process.cwd()
+const GIT_MAX_BUFFER = 128 * 1024 * 1024
 const LOCKFILES = [
   "bun.lock",
   "bun.lockb",
@@ -47,10 +48,46 @@ const FORBIDDEN = [
 ]
 
 function git(...args) {
-  const result = spawnSync("git", args, { maxBuffer: 128 * 1024 * 1024 })
+  const result = spawnSync("git", args, { maxBuffer: GIT_MAX_BUFFER })
   if (result.error) throw result.error
   if (result.status !== 0) throw new Error(result.stderr.toString("utf8"))
   return result.stdout
+}
+
+function* stagedBlobs(entries) {
+  if (entries.length === 0) return
+  const result = spawnSync("git", ["cat-file", "--batch"], {
+    input: entries.map(([, { blob }]) => `${blob}\n`).join(""),
+    maxBuffer: GIT_MAX_BUFFER,
+  })
+  if (result.error?.code === "ENOBUFS" && entries.length > 1) {
+    const middle = Math.ceil(entries.length / 2)
+    yield* stagedBlobs(entries.slice(0, middle))
+    yield* stagedBlobs(entries.slice(middle))
+    return
+  }
+  if (result.error) throw result.error
+  if (result.status !== 0) throw new Error(result.stderr.toString("utf8"))
+
+  const output = result.stdout
+  let offset = 0
+  for (const [file, { mode, blob }] of entries) {
+    const newline = output.indexOf(10, offset)
+    if (newline < 0) throw new Error(`Missing Git blob header for ${file}`)
+    const [object, type, size] = output.toString("utf8", offset, newline).split(" ")
+    const bytes = Number(size)
+    const end = newline + 1 + bytes
+    if (
+      object !== blob ||
+      type !== "blob" ||
+      !Number.isSafeInteger(bytes) ||
+      bytes < 0 ||
+      output[end] !== 10
+    )
+      throw new Error(`Invalid Git blob for ${file}`)
+    yield [file, mode, output.subarray(newline + 1, end)]
+    offset = end + 1
+  }
 }
 
 function gitHas(object) {
@@ -74,6 +111,19 @@ function reject(message, files = []) {
 function inside(root, file) {
   const relative = path.relative(root, file)
   return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)
+}
+
+function formatterNeedsProject(file, contents, mode) {
+  if (mode === "120000" || !/\.jsonc?$/.test(file)) return true
+  try {
+    const options = JSON.parse(contents.toString("utf8"))
+    return Boolean(
+      options.sortTailwindcss || options.overrides?.some(({ options }) => options?.sortTailwindcss),
+    )
+  } catch {
+    // Oxfmt also supports comments and trailing commas. Keep every staged input in that case.
+    return true
+  }
 }
 
 function linkModules(snapshot, directory) {
@@ -199,38 +249,28 @@ const configs = config
   : [...checkDirectories]
       .flatMap((directory) => AUTO_CONFIGS.map((name) => path.posix.join(directory, name)))
       .filter((file) => index.has(file))
-const configBlobs = new Map()
-let needsProjectFiles = false
-for (const file of configs) {
+const needsProjectFiles = configs.some((file) => {
   const { mode, blob } = index.get(file)
-  const contents = git("cat-file", "blob", blob)
-  configBlobs.set(file, contents)
-  // Loaded configs and Tailwind plugins can import arbitrary repository files.
-  if (
-    mode === "120000" ||
-    !/\.jsonc?$/.test(file) ||
-    /"sortTailwindcss"\s*:\s*(true|\{)/.test(contents)
-  )
-    needsProjectFiles = true
-}
+  return formatterNeedsProject(file, git("cat-file", "blob", blob), mode)
+})
+const configFiles = new Set(configs)
 
 const snapshot = mkdtempSync(path.join(tmpdir(), "staged-"))
 let status = 0
 try {
   const targets = new Set(checked)
   const packages = new Set(["."])
-  for (const [file, { mode, blob }] of index) {
+  const inputs = [...index].filter(
+    ([file]) =>
+      needsProjectFiles ||
+      targets.has(file) ||
+      configFiles.has(file) ||
+      SIZE_FILES.has(file) ||
+      IGNORE_FILES.has(path.posix.basename(file)),
+  )
+  for (const [file, mode, contents] of stagedBlobs(inputs)) {
     const base = path.posix.basename(file)
-    if (
-      !needsProjectFiles &&
-      !targets.has(file) &&
-      !configBlobs.has(file) &&
-      !SIZE_FILES.has(file) &&
-      !IGNORE_FILES.has(base)
-    )
-      continue
     const destination = path.join(snapshot, file)
-    const contents = configBlobs.get(file) ?? git("cat-file", "blob", blob)
     mkdirSync(path.dirname(destination), { recursive: true })
     if (mode === "120000") {
       const target = contents.toString("utf8")
@@ -239,7 +279,7 @@ try {
         inside(snapshot, path.resolve(path.dirname(destination), target))
       ) {
         symlinkSync(target, destination)
-      } else if (configBlobs.has(file)) {
+      } else if (configFiles.has(file)) {
         throw new Error(
           `The staged Oxfmt configuration must resolve within the repository: ${file}`,
         )

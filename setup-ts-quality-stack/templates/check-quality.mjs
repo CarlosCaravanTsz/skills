@@ -143,6 +143,10 @@ function fingerprint() {
 
 const cachePath = !process.env.CI && git("rev-parse", "--git-path", "quality-checks")?.trimEnd()
 const fresh = process.env.QUALITY_CHECK_FRESH === "1"
+// Only the local wrapper fingerprints installed files. A Turbo cache hit underneath it could
+// replay a task from before a rebuild, and writing that task's result could taint direct runs.
+const checkEnv =
+  !process.env.CI || fresh ? { ...process.env, TURBO_CACHE: "local:,remote:" } : process.env
 for (const check of checks) {
   const before = cachePath ? fingerprint() : undefined
   const marker = before
@@ -155,6 +159,7 @@ for (const check of checks) {
 
   if (marker && fresh) rmSync(marker, { force: true })
   const result = spawnSync(runner, ["run", check], {
+    env: checkEnv,
     stdio: "inherit",
     shell: process.platform === "win32",
   })

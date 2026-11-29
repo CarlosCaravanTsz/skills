@@ -139,6 +139,7 @@ test("existing integration proof", () => assert.equal(require("./source.cjs"), 4
 
 test("installed dependency edits and npm rebuild invalidate a successful check", (t) => {
   const root = repository(t)
+  const scaffold = JSON.parse(readFileSync(new URL("scaffold/package.json", templates), "utf8"))
   const pkg = mkdtempSync(path.join(tmpdir(), "quality-dependency-"))
   t.after(() => rmSync(pkg, { recursive: true, force: true }))
   writeFileSync(
@@ -160,23 +161,36 @@ test("installed dependency edits and npm rebuild invalidate a successful check",
   writeFileSync(
     path.join(root, "package.json"),
     JSON.stringify({
+      name: "retrofit-with-turbo",
+      packageManager: `npm@${command(root, "npm", "--version").output.trim()}`,
       scripts: {
         "check:fast": "node check-quality.mjs npm check:fast:run",
-        "check:fast:run": "node verify.cjs",
+        "check:fast:run": "turbo run verify",
+        verify: "node verify.cjs",
       },
+      devDependencies: { turbo: scaffold.devDependencies.turbo },
     }),
   )
-  writeFileSync(path.join(root, ".gitignore"), "node_modules/\n")
+  writeFileSync(path.join(root, ".gitignore"), "node_modules/\n.turbo/\n")
+  writeFileSync(path.join(root, "turbo.json"), JSON.stringify({ tasks: { verify: {} } }))
   writeFileSync(
     path.join(root, "verify.cjs"),
     'require("node:assert/strict").equal(require("@fixture/dep"), 42)\n',
   )
   copyFileSync(new URL("check-quality.mjs", templates), path.join(root, "check-quality.mjs"))
   succeeds(
-    command(root, "npm", "install", "./fixture-dep-1.0.0.tgz", "--offline", "--ignore-scripts"),
+    command(
+      root,
+      "npm",
+      "install",
+      "./fixture-dep-1.0.0.tgz",
+      "--prefer-offline",
+      "--ignore-scripts",
+    ),
   )
   const runtime = path.join(root, "node_modules/@fixture/dep/lib/runtime.cjs")
   const verify = () => command(root, "npm", "run", "check:fast")
+  succeeds(command(root, "npm", "run", "check:fast:run"))
   succeeds(verify())
   assert.match(verify().output, /Reusing successful check:fast:run/)
 
@@ -533,14 +547,18 @@ test("git commit uses the staged JavaScript Oxfmt config and its imported option
   succeeds(command(root, "git", "commit", "-m", "valid for the staged options"))
 })
 
-test("git commit loads a local Tailwind plugin from the index", (t) => {
+test("git commit loads a local Tailwind plugin from the index with a JSONC config", (t) => {
   const { root, put } = formatterConsumer(
     t,
     {
-      ".oxfmtrc.json": JSON.stringify({
-        semi: false,
-        sortTailwindcss: { stylesheet: "./src/globals.css", functions: ["cn"] },
-      }),
+      ".oxfmtrc.jsonc": `{
+  "semi": false,
+  "sortTailwindcss": /* Local project stylesheet */ {
+    "stylesheet": "./src/globals.css",
+    "functions": ["cn"]
+  }
+}
+`,
       "src/globals.css": '@import "tailwindcss";\n@plugin "./tailwind-plugin.cjs";\n',
       "src/tailwind-plugin.cjs":
         'module.exports = ({ addUtilities }) => addUtilities({ ".custom-order": { color: "red" } })\n',
@@ -553,4 +571,31 @@ test("git commit loads a local Tailwind plugin from the index", (t) => {
   succeeds(command(root, "git", "add", "src/styled.ts"))
   put("src/tailwind-plugin.cjs", "module.exports = () => {}\n")
   succeeds(command(root, "git", "commit", "-m", "formatted with the staged Tailwind plugin"))
+
+  succeeds(command(root, "git", "restore", "src/tailwind-plugin.cjs"))
+  mkdirSync(path.join(root, "docs"))
+  for (let i = 0; i < 250; i++) put(`docs/file-${i}.md`, `Document ${i}\n`)
+  succeeds(command(root, "git", "add", "docs"))
+  succeeds(command(root, "git", "commit", "-m", "add large documentation collection"))
+  put("src/styled.ts", 'export const styled = cn("text-2xl flex custom-order")\n')
+  assert.notEqual(command(root, "npm", "run", "fmt", "--", "--check", "src/styled.ts").status, 0)
+  succeeds(command(root, "git", "add", "src/styled.ts"))
+  const trace = path.join(root, "node_modules/git-trace.jsonl")
+  const rejected = command(
+    root,
+    "env",
+    `GIT_TRACE2_EVENT=${trace}`,
+    "git",
+    "commit",
+    "-m",
+    "misordered classes",
+  )
+  assert.notEqual(rejected.status, 0, rejected.output)
+  assert.match(rejected.output, /Staged content is not formatted/)
+  const blobReads = readFileSync(trace, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line))
+    .filter(({ event, argv }) => event === "start" && argv[1] === "cat-file")
+  assert.ok(blobReads.length < 10, `Expected batched Git reads, saw ${blobReads.length}`)
 })

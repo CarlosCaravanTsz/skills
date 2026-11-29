@@ -183,7 +183,10 @@ seam into this shape, or add a `packages/example/` only when the repo has no pac
 5. Successful local phases are reusable for the same worktree files, runner and dependency installation.
    Changes to source, configuration, manifests, lockfiles, installed files or linked workspace output
    invalidate the result. Installs with links whose targets cannot be tracked run checks each time. Use
-   `QUALITY_CHECK_FRESH=1` if an ignored input or external service changed. CI runs without the local cache.
+   `QUALITY_CHECK_FRESH=1` if an ignored input or external service changed. When a local phase runs, it
+   bypasses Turbo's task cache because that cache does not fingerprint installed files. Keep custom Turbo
+   commands from overriding this setting inside the local phases. Direct Turbo commands and CI retain their
+   configured cache behavior. CI does not use the wrapper's local cache.
 6. In greenfield, `chmod +x .githooks/* scripts/*.mjs`, then run `prepare`. In a retrofit, use the
    existing install command and keep its configured hooks path.
 
