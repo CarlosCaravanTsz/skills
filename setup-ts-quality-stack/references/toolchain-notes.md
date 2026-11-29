@@ -65,3 +65,69 @@ checks in SKILL.md step 9.
 
 - `options.typeAware: true` in `.oxlintrc.json` (oxlint ≥1.9x) plus `--type-aware` in the script. Without
   it, type-aware rules (`no-floating-promises`, `switch-exhaustiveness-check`, ...) are silently skipped.
+
+## Effect lint
+
+The scaffold pairs TypeScript `7.0.2`, Oxlint `1.95.0`, `oxlint-tsgolint` `7.0.2009` and `@effect/tsgo` `0.74.1`.
+When updating one pin, check the matrix for the chosen `@effect/tsgo` release and rerun the consumer probes.
+[Supported versions](https://github.com/Effect-TS/tsgo#supported-package-versions)
+
+`lint` runs the existing Oxlint command, then `lint:effect`. The latter checks the exact installed TypeScript
+version against `@effect/tsgo`, then runs the official Oxlint wrapper, which validates Oxlint and
+`oxlint-tsgolint`. The wrapper uses packaged binaries and leaves `node_modules` untouched. On Linux the
+packaged Oxlint integration requires glibc. [Official wrapper](https://github.com/Effect-TS/tsgo#run-the-patched-tools-without-patching)
+
+Only the Effect pass loads the official recommended preset. Its errors block `lint`, while its warnings are
+advisory and appear once even if the baseline lint uses `--deny-warnings`. In retrofit, keep that flag on
+the original command. Keep Effect diagnostics out of `typecheck` and any existing editor integration by
+setting `diagnostics: false` on the Effect language service plugin if present. Replace older Effect lint
+invocations with this pass so rules have a single emitter. [Official Oxlint setup](https://github.com/Effect-TS/tsgo/blob/main/docs/README.md)
+
+To promote a warning, review its actual reports in the intended scope and record a representative finding.
+Set its specific `effecttsgo/<rule>` to `"error"` in `.oxlintrc.effect.json` under `rules` or a narrow override.
+Verify that the finding now fails `lint` and a legitimate example still passes. The other warnings stay advisory.
+
+### Community rules
+
+The scaffold uses `oxlint-plugin-effect` `0.32.4`. It loads `effect/noUnboundedRetry` only under
+`apps/api/src/**/*.ts`, excluding fixtures and test or spec files. Production API retries can consume
+resources indefinitely. This rule catches recognizable unbounded schedules. A bounded policy supplies
+`times` or a recognized bound in the schedule. Apply the same rule to a retrofit only in the directories
+whose retries the project expects to bound. [Community rules](https://github.com/cevr/effect-oxlint#recommended-rules)
+
+Place each variant in a temporary `.ts` file in that scope and run `lint`.
+
+Invalid, `lint` exits nonzero with `effect/noUnboundedRetry`.
+
+```ts
+import { Effect, Schedule } from "effect"
+
+declare const fetchData: Effect.Effect<string, "Unavailable">
+export const fetchWithRetry = Effect.retry(fetchData, Schedule.spaced("1 second"))
+```
+
+Valid, `lint` succeeds.
+
+```ts
+import { Effect, Schedule } from "effect"
+
+declare const fetchData: Effect.Effect<string, "Unavailable">
+export const fetchWithRetry = Effect.retry(fetchData, {
+  schedule: Schedule.spaced("1 second"),
+  times: 3,
+})
+```
+
+### Consumer probes
+
+In an installed consumer, add each probe independently to a TypeScript source file with the corresponding
+imports and remove it after the check.
+
+| Probe | Expected behavior |
+| --- | --- |
+| `Effect.log("forgotten")` as a standalone expression | `lint` fails with `effecttsgo/floating-effect`. |
+| `export const preview = Effect.succeed(undefined)` | `lint` succeeds and emits `effecttsgo/effect-succeed-with-undefined` once. `typecheck` succeeds without that diagnostic. |
+| `console.log("probe")` in scaffold API source, or a known violation of an existing retrofit rule | `lint` fails with the baseline rule. |
+
+From this skill repository, run `node --test setup-ts-quality-stack/tests/effect-lint.test.mjs` with the pinned
+Bun and Node versions. The suite installs a temporary consumer and exercises its public commands.

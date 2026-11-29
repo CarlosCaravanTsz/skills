@@ -27,6 +27,8 @@ every remaining usage.
 - Package manager: Bun, one committed `bun.lock`, `bun install --frozen-lockfile` in CI.
 - Versions: exact, declared once in the root `catalog`, referenced as `"catalog:"` by each workspace.
 - Format: oxfmt. Lint: oxlint (type-aware). Boundaries: dependency-cruiser. Dead code: knip.
+- `bun run lint` runs the baseline lint and `lint:effect`. Official Effect errors block and warnings are advisory.
+  Promote an observed warning by setting that rule to `error` in `.oxlintrc.effect.json`.
 - Tests: Vitest only (`bun test` is disabled on purpose). Unit `*.test.ts`, properties `*.prop.test.ts`,
   integration `*.int.test.ts`.
 - Env: each app's `.env.example` is its contract; config is decoded at startup with `effect/Config`.
