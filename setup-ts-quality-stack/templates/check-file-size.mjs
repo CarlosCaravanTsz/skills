@@ -50,7 +50,7 @@ const IGNORED_DIR_NAMES = new Set([
 
 const ROOT = process.cwd()
 const CONTENT_ROOT = process.env.FILE_SIZE_CONTENT_ROOT ?? ROOT
-const ALLOWLIST_PATH = path.join(ROOT, "scripts", "file-size-allowlist.json")
+const ALLOWLIST_PATH = path.join(CONTENT_ROOT, "scripts", "file-size-allowlist.json")
 
 /** @returns {Record<string, number>} */
 const loadAllowlist = () => {

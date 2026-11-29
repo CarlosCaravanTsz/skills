@@ -8,8 +8,8 @@ import { Schema } from "effect"
 
 import { largestRemainder } from "./lib/largest-remainder"
 
-export const Cents = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
-export const Weight = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+const Cents = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+const Weight = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 
 /** Decode untrusted input with this schema at the boundary; inside, trust the type. */
 export const Allocation = Schema.Struct({

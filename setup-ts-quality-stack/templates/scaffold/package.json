@@ -39,8 +39,9 @@
     "test:unit": "turbo run test:unit",
     "test:integration": "turbo run test:integration",
     "test:mutate": "turbo run test:mutate",
-    "check:fast": "bun run fmt:check && bun run lint && bun run lint:boundaries && bun run lint:size && bun run lint:deadcode && bun run typecheck && bun run test:unit",
-    "check": "bun run check:fast && bun run test:integration"
+    "check:fast:run": "bun run fmt:check && bun run lint && bun run lint:boundaries && bun run lint:size && bun run lint:deadcode && bun run typecheck && bun run test:unit",
+    "check:fast": "node scripts/check-quality.mjs bun check:fast:run",
+    "check": "node scripts/check-quality.mjs bun check:fast:run test:integration"
   },
   "devDependencies": {
     "@swc/core": "1.16.22",
