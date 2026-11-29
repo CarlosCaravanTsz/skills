@@ -32,3 +32,62 @@ every remaining usage.
 - Env: each app's `.env.example` is its contract; config is decoded at startup with `effect/Config`.
 
 Judgement rules that tooling cannot enforce live in [CODING_STANDARDS.md](./CODING_STANDARDS.md).
+
+## Verification journeys
+
+Use [the project verification map](./VERIFICATION_MAP.md) to select journeys affected by the diff. These
+examples use public entry points and fixed allocation inputs. Run them from an installed consumer at the
+commit you want to verify. Check that `git status --short` is empty before recording the revision.
+Choose unused local ports if the defaults below are occupied.
+
+Create an evidence directory outside the checkout. On a disposable machine, set
+`VERIFICATION_EVIDENCE_ROOT` to persistent storage or transfer the directory to a durable review location
+before closing the machine.
+
+```sh
+revision=$(git rev-parse HEAD)
+evidence_root=${VERIFICATION_EVIDENCE_ROOT:-${XDG_STATE_HOME:-$HOME/.local/state}/ts-verification}
+mkdir -p "$evidence_root/$revision"
+evidence=$(mktemp -d "$evidence_root/$revision/allocation.XXXXXXXX")
+printf '%s\n' "$revision" > "$evidence/revision.txt"
+```
+
+### Web allocation
+
+Start the web app in a dedicated terminal with
+`bun run --cwd apps/web dev --hostname 127.0.0.1 --port 43158`. Wait for Next.js to report readiness
+at that address. In the evidence terminal, install Chromium for this journey and open the page through
+Playwright. The screenshot command waits for the exact visible result before capturing it.
+
+```sh
+bunx --package playwright@1.65.1 playwright install chromium
+bunx --package playwright@1.65.1 playwright screenshot --timeout 15000 \
+  --wait-for-selector 'text="100 cents in three parts: 34 / 33 / 33"' \
+  http://127.0.0.1:43158/ "$evidence/web-allocation.png"
+```
+
+Open the PNG and confirm that the allocation is visible. Record the tested revision, the expected and
+observed text, and the PNG location in the handoff. Stop the launched web server with Ctrl-C in its
+terminal, then open the retained PNG again.
+
+### HTTP allocation
+
+Start the API in a dedicated terminal with
+`PORT=43157 API_TOKEN=local-fixture bun run --cwd apps/api start`. Wait for the `api listening` log
+with port `43157`. Send the fixture through the public endpoint in the evidence terminal.
+
+```sh
+printf '%s\n' '{"totalCents":100,"weights":[1,1,1]}' > "$evidence/api-request.json"
+curl --fail-with-body --silent --show-error --max-time 10 \
+  --header 'content-type: application/json' --data-binary "@$evidence/api-request.json" \
+  --output "$evidence/api-response.json" --write-out '%{http_code}\n' \
+  http://127.0.0.1:43157/allocate > "$evidence/api-status.txt"
+```
+
+Verify that the status is `200` and the parsed JSON is `{"parts":[34,33,33]}`. Record the result with
+the revision, route and artifact locations. Stop the launched API with Ctrl-C in its terminal and check
+the result files still open. This journey uses Bun and an HTTP client.
+
+The published behavior is also asserted in
+[`apps/api/test/allocate.int.test.ts`](./apps/api/test/allocate.int.test.ts), which issues a real request
+against a loopback listener. Run it with `bun run test:integration` in the applicable CI job.

@@ -177,6 +177,38 @@ seam into this shape, or add a `packages/example/` only when the repo has no pac
 
 **Done when:** both files exist and the agent-instructions file links to them.
 
+## 8a. Generate project-local verification
+
+1. Copy [the verification map template](./templates/VERIFICATION_MAP.md) to `VERIFICATION_MAP.md` in the
+   consumer, or add these sections to its existing map. Link the map from the project's agent instructions.
+2. Run pstack's [`create-verification-skill`](https://github.com/cursor/plugins/tree/main/pstack/skills/create-verification-skill)
+   for the project's public surfaces. If the host has no pstack command, apply the upstream
+   [generator instructions](https://raw.githubusercontent.com/cursor/plugins/main/pstack/skills/create-verification-skill/SKILL.md)
+   in the current session and write the generated skill under the consumer's agent skill directory. Reuse the
+   project's commands, harnesses and fixtures. Give each generated skill exact launch, doctor, drive, evidence
+   and cleanup instructions for isolated test data. Use a distinct name for functional journeys when a
+   formal skill already uses the application name (for example, `verify-allocation-journeys`).
+3. Add the generated feature entries to the map by reference. Record the behavior and its supporting code,
+   including shared packages, contracts, configuration and data used by the outcome. Use the
+   [scaffold's allocation journeys](./templates/scaffold/README.md#verification-journeys) as a starting point
+   for greenfield. For retrofit, map existing verification and preserve its tests and reviewer settings.
+4. Follow the generated instructions end to end on each adopted surface. In web, drive the public journey
+   with Playwright, assert the observable outcome and inspect the screenshot or short video from that run.
+   For an HTTP API, exercise a running instance with a client such as `curl`. Install Playwright and browser
+   binaries only where a web journey needs them. Record the expected and observed results and confirm the
+   artifacts remain accessible after cleanup.
+5. Promote a journey protecting a durable regression to a repeatable assertion using the consumer's test
+   setup. Give it isolated fixtures, cleanup and a failing result on regression. For the scaffold's HTTP
+   example, run `bun run test:integration` locally and in the applicable CI job.
+
+Before requesting review, use the map to explain the journeys selected for the diff, including indirect
+impact. For non-trivial changes, send the diff, check results and evidence to the reviewers configured by the
+consumer. Use the map's handoff to refresh affected evidence and repeat review after blocking findings or
+substantial corrections.
+
+**Done when:** the consumer has a maintained map, at least one proven journey for each adopted surface with
+artifacts accessible after teardown, and a way to package the diff and evidence for its configured reviewers.
+
 ## 9. Prove every check bites (on a clean checkout)
 
 A gate you have never seen fail is not a gate. Run each probe, watch it fail **with the named rule**, revert it,
