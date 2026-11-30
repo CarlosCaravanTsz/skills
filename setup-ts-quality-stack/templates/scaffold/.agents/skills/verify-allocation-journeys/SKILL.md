@@ -30,6 +30,7 @@ Record the tested commit, selected surfaces and rationale, fixture, command, exp
 observed result. Follow the project's [persistent evidence convention](../../../README.md#verification-journeys).
 For web, inspect the screenshot from the run that asserted the text. For HTTP, retain status and
 JSON. Deliver the diff, checks and artifact links using the [reviewer handoff](../../../VERIFICATION_MAP.md#reviewer-handoff).
+When publishing a PR with screenshots, follow the map's [publishing instructions](../../../VERIFICATION_MAP.md#publish-screenshots-in-a-pr).
 
 ## Cleanup
 
