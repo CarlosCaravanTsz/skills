@@ -242,6 +242,7 @@ and a documentary PR report the expected jobs. Observe an applicable failure at 
    project's commands, harnesses and fixtures. Give each generated skill exact launch, doctor, drive, evidence
    and cleanup instructions for isolated test data. Use a distinct name for functional journeys when a
    formal skill already uses the application name (for example, `verify-allocation-journeys`).
+   For web journeys, have the generated skill follow the map's PR screenshot publishing instructions.
 3. Add the generated feature entries to the map by reference. Record the behavior and its supporting code,
    including shared packages, contracts, configuration and data used by the outcome. In greenfield use the
    [scaffold's generated allocation journey skill](./templates/scaffold/.agents/skills/verify-allocation-journeys/SKILL.md)

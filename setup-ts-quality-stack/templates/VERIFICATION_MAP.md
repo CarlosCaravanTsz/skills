@@ -53,6 +53,15 @@ Use isolated test data. For each attempted journey, record:
 For a durable regression, link the automated test and the CI command that exercises the assertion. Keep
 the review artifact linked when it helps a reviewer inspect the behavior.
 
+### Publish screenshots in a PR
+
+When a Playwright journey produces screenshots for a GitHub PR, upload the inspected images as GitHub
+attachments and embed them in the PR description using `![descriptive alt text](attachment URL)`.
+Use the GitHub editor or `gh pr edit --attach` when supported. Before requesting review, read back the
+published description and confirm it embeds the screenshots from the tested revision. Include the tested
+SHA and link the CI artifact when available. If publication fails, record the evidence as pending and
+explain the blocker.
+
 ## Reviewer handoff
 
 Record the project's reviewer routes here or link to existing configuration. Name the reviewer or review
