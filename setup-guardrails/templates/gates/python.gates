@@ -1,0 +1,14 @@
+# layer | name | phase | command   (phase: install | fast | full | scheduled)
+# Python with uv. Prefix "cd <stack-root> && " when the project is not at the repo root.
+L4  | install      | install   | uv sync --locked --all-groups
+L2  | format       | fast      | uv run ruff format --check .
+L2  | lint         | fast      | uv run ruff check .
+L2  | typecheck    | fast      | uv run mypy .
+L3a | dead-code    | fast      | uv run vulture --min-confidence 80 src tests
+L3a | unused-deps  | fast      | uv run deptry .
+L3b | boundaries   | fast      | uv run lint-imports
+L5b | unit-property| fast      | uv run pytest -q -m "not integration and not e2e"
+L5a | integration  | full      | uv run pytest -q -m integration
+L5a | e2e          | full      | uv run pytest -q -m e2e
+L4  | audit        | full      | uv run --with pip-audit==2.10.1 pip-audit --skip-editable --progress-spinner off
+L5d | mutation     | scheduled | uv run mutmut run

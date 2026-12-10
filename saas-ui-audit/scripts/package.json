@@ -1,0 +1,7 @@
+{
+  "name": "saas-ui-audit-tools",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "dependencies": { "playwright": "1.65.2" }
+}

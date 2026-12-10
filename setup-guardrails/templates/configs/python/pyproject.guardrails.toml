@@ -1,0 +1,39 @@
+# Merge into pyproject.toml. Keep stricter existing settings; add only missing tables.
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "C4", "SIM", "RUF", "S", "T20", "PT", "ARG"]
+ignore = ["S101"]  # assert is allowed in tests; ruff per-file-ignores can tighten src/
+
+[tool.mypy]
+strict = true
+warn_unreachable = true
+
+[tool.vulture]
+min_confidence = 80
+
+[tool.deptry]
+# known_first_party = ["<package>"]
+
+[tool.pytest.ini_options]
+addopts = "--strict-markers"
+markers = ["integration: needs real services", "e2e: drives the running app"]
+
+[tool.importlinter]
+root_package = "PACKAGE"          # the top-level import name
+include_external_packages = true  # needed by forbidden contracts on third-party modules
+
+[[tool.importlinter.contracts]]
+name = "layers"
+type = "layers"
+layers = ["PACKAGE.api", "PACKAGE.services", "PACKAGE.domain"]   # higher may import lower, never the reverse
+
+[[tool.importlinter.contracts]]
+name = "domain is pure"
+type = "forbidden"
+source_modules = ["PACKAGE.domain"]
+forbidden_modules = ["sqlalchemy", "httpx", "requests", "fastapi"]
+
+[tool.mutmut]
+paths_to_mutate = ["src/"]

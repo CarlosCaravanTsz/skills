@@ -1,0 +1,704 @@
+/* SaaS base for headless parts. Consumes the --ds-* variables from design-to-theme.mjs (headless target).
+   Edit DESIGN.md and regenerate the theme; edit this file only for structure. No colors, radii or
+   durations are hard-coded here: every value comes from a --ds-* variable. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--ds-bg);
+  color: var(--ds-fg);
+  font-family: var(--ds-font-sans);
+  font-size: var(--ds-text-body-md);
+  line-height: var(--ds-leading-body-md, 1.43);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: var(--ds-text-headline-lg);
+  font-weight: var(--ds-weight-headline-lg);
+  letter-spacing: var(--ds-tracking-headline-lg, normal);
+  line-height: 1.25;
+}
+
+h2 {
+  font-size: var(--ds-text-label-md);
+  font-weight: 600;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ds-ring);
+  outline-offset: 2px;
+}
+
+.muted {
+  color: var(--ds-fg-muted);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.mono {
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-text-mono-sm);
+}
+
+/* App shell: sidebar + main. Under 768px the sidebar hides and the topbar menu button opens a drawer. */
+.app {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  min-height: 100dvh;
+}
+
+.app-sidebar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-lg);
+  height: 100dvh;
+  padding: var(--ds-space-md);
+  border-right: 1px solid var(--ds-border);
+  background: var(--ds-bg);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-sm);
+  padding: var(--ds-space-xs) var(--ds-space-sm);
+  font-weight: 600;
+}
+
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-primary);
+  color: var(--ds-on-primary);
+  font-size: var(--ds-text-label-sm);
+}
+
+.nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav-link {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-sm);
+  min-height: 32px;
+  padding: 0 var(--ds-space-sm);
+  border-radius: var(--ds-radius-sm);
+  color: var(--ds-fg-muted);
+  font-weight: var(--ds-weight-label-md);
+  text-decoration: none;
+  transition: background-color var(--ds-duration) var(--ds-ease), color var(--ds-duration) var(--ds-ease);
+}
+
+.nav-link:hover {
+  background: var(--ds-surface-muted);
+  color: var(--ds-fg);
+}
+
+.nav-link[aria-current="page"],
+.nav-link[data-active] {
+  background: var(--ds-surface-muted);
+  color: var(--ds-fg);
+}
+
+.nav-count {
+  margin-left: auto;
+  color: var(--ds-fg-muted);
+  font-size: var(--ds-text-label-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.nav-footer {
+  margin-top: auto;
+}
+
+.icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.app-main {
+  min-width: 0;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-sm);
+  height: 52px;
+  padding: 0 var(--ds-space-xl);
+  border-bottom: 1px solid var(--ds-border);
+  background: var(--ds-bg);
+}
+
+.topbar-spacer {
+  flex: 1;
+}
+
+.breadcrumb {
+  color: var(--ds-fg-muted);
+}
+
+.breadcrumb [aria-current="page"] {
+  color: var(--ds-fg);
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-xl);
+  max-width: 1200px;
+  padding: var(--ds-space-xl);
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--ds-space-lg);
+}
+
+.page-header p {
+  margin-top: var(--ds-space-xs);
+  color: var(--ds-fg-muted);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-md);
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-md);
+}
+
+@media (max-width: 767px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-sidebar {
+    display: none;
+  }
+
+  .topbar,
+  .page {
+    padding-inline: var(--ds-space-lg);
+  }
+
+  .page-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* Buttons: one .btn-primary per view. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-xs);
+  min-height: 32px;
+  padding: 0 var(--ds-space-md);
+  border: 1px solid transparent;
+  border-radius: var(--ds-radius-md);
+  background: transparent;
+  color: var(--ds-fg);
+  font: inherit;
+  font-weight: var(--ds-weight-label-md);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--ds-duration) var(--ds-ease), border-color var(--ds-duration) var(--ds-ease), color var(--ds-duration) var(--ds-ease);
+}
+
+.btn:active {
+  translate: 0 0.5px;
+}
+
+.btn[data-disabled],
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--ds-primary);
+  color: var(--ds-on-primary);
+}
+
+.btn-primary:hover {
+  background: color-mix(in oklab, var(--ds-primary) 88%, var(--ds-bg));
+}
+
+.btn-secondary {
+  border-color: var(--ds-border);
+  background: var(--ds-surface);
+}
+
+.btn-secondary:hover,
+.btn-ghost:hover {
+  background: var(--ds-surface-muted);
+}
+
+.btn-icon {
+  width: 32px;
+  padding: 0;
+}
+
+/* Surfaces */
+.card {
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-surface);
+}
+
+/* KPI row: one bordered group, cells divided by hairlines. 4 columns, 2 on tablets, 1 on phones. */
+.kpi-group {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  overflow: hidden;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-surface);
+}
+
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-sm);
+  padding: var(--ds-space-lg);
+  border-left: 1px solid var(--ds-border);
+}
+
+.kpi:first-child {
+  border-left: 0;
+}
+
+.kpi-label {
+  color: var(--ds-fg-muted);
+  font-size: var(--ds-text-body-sm);
+}
+
+.kpi-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ds-space-sm);
+}
+
+.kpi-value {
+  font-size: var(--ds-text-headline-lg);
+  font-weight: var(--ds-weight-headline-lg);
+  letter-spacing: var(--ds-tracking-headline-lg, normal);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1023px) {
+  .kpi-group {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kpi:nth-child(odd) {
+    border-left: 0;
+  }
+
+  .kpi:nth-child(n + 3) {
+    border-top: 1px solid var(--ds-border);
+  }
+}
+
+@media (max-width: 479px) {
+  .kpi-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kpi {
+    border-left: 0;
+  }
+
+  .kpi:nth-child(n + 2) {
+    border-top: 1px solid var(--ds-border);
+  }
+}
+
+/* Badges and trends: tinted text on a 10% tint of the same status color. */
+.badge,
+.trend {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 20px;
+  padding: 0 var(--ds-space-xs);
+  border-radius: var(--ds-radius-xs);
+  background: var(--ds-surface-muted);
+  color: var(--ds-fg-muted);
+  font-size: var(--ds-text-label-sm);
+  font-weight: var(--ds-weight-label-sm);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.badge[data-tone="success"],
+.trend[data-trend="up"] {
+  background: color-mix(in oklab, var(--ds-success) 12%, transparent);
+  color: var(--ds-success-fg);
+}
+
+.badge[data-tone="warning"] {
+  background: color-mix(in oklab, var(--ds-warning) 12%, transparent);
+  color: var(--ds-warning-fg);
+}
+
+.badge[data-tone="error"],
+.trend[data-trend="down"] {
+  background: color-mix(in oklab, var(--ds-error) 12%, transparent);
+  color: var(--ds-error-fg);
+}
+
+/* Data grid: one look for every headless grid (TanStack Table template, Effect UI VirtualGrid).
+   Views never write table markup; they render the grid template (audit LAY-4).
+   Heights = DESIGN.md components.table-header.height / table-row.height; edit both together. */
+:root {
+  --dg-head-height: 36px;
+  --dg-row-height: 40px;
+}
+
+.dg-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-sm);
+  margin-bottom: var(--ds-space-sm);
+}
+
+.dg-viewport {
+  /* position: relative keeps absolutely positioned children (.sr-only) inside the scroll box. */
+  position: relative;
+  overflow: auto;
+  max-height: var(--dg-max-height, 480px);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-surface);
+  font-size: var(--ds-text-body-sm);
+}
+
+.dg-viewport:focus-visible {
+  outline: 2px solid var(--ds-ring);
+  outline-offset: 2px;
+}
+
+table.dg {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+/* Sticky header: on the header cells of a <table>, on the header row of a div grid. */
+th.dg-head-cell,
+div.dg-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.dg-head-cell {
+  height: var(--dg-head-height);
+  padding: 0 var(--ds-space-lg);
+  border-bottom: 1px solid var(--ds-border);
+  background: var(--ds-surface-muted);
+  color: var(--ds-fg-muted);
+  font-size: var(--ds-text-label-sm);
+  font-weight: var(--ds-weight-label-sm);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.dg-cell {
+  height: var(--dg-row-height);
+  padding: 0 var(--ds-space-lg);
+  border-bottom: 1px solid var(--ds-border);
+  font-weight: var(--ds-weight-body-md);
+  text-align: left;
+  white-space: nowrap;
+}
+
+/* Div grids (VirtualGrid) size rows and cells inline; center content vertically and clip overflow. */
+div.dg-head-cell,
+div.dg-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-xs);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dg-body > .dg-row:last-child > .dg-cell {
+  border-bottom: 0;
+}
+
+.dg-body > .dg-row:hover > .dg-cell {
+  background: color-mix(in oklab, var(--ds-surface-muted) 60%, transparent);
+}
+
+.dg-row[aria-selected="true"] > .dg-cell {
+  background: color-mix(in oklab, var(--ds-accent) 8%, transparent);
+}
+
+[data-align="end"] {
+  text-align: right;
+  justify-content: flex-end;
+}
+
+.dg-cell.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.dg-empty {
+  height: calc(var(--dg-row-height) * 2);
+  color: var(--ds-fg-muted);
+  text-align: center;
+}
+
+/* Div grids: the grid fills its viewport; header and row lines live on the rows so they span its full width. */
+div.dg {
+  min-inline-size: 100%;
+}
+
+div.dg-head > .dg-row {
+  border-bottom: 1px solid var(--ds-border);
+  background: var(--ds-surface-muted);
+}
+
+div.dg-head-cell,
+div.dg-cell {
+  height: auto;
+  border-bottom: 0;
+  background: none;
+}
+
+.dg-body > div.dg-row {
+  border-bottom: 1px solid var(--ds-border);
+}
+
+.dg-body > div.dg-row:last-child {
+  border-bottom: 0;
+}
+
+.dg-body > div.dg-row:hover {
+  background: color-mix(in oklab, var(--ds-surface-muted) 60%, transparent);
+}
+
+.dg-empty-state {
+  padding: var(--ds-space-xl);
+  color: var(--ds-fg-muted);
+}
+
+/* Sort control: the header text is the button; aria-sort lives on the header cell. */
+.dg-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-xs);
+  margin: 0 calc(-1 * var(--ds-space-xs));
+  padding: 2px var(--ds-space-xs);
+  border: 0;
+  border-radius: var(--ds-radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.dg-sort:hover {
+  color: var(--ds-fg);
+}
+
+.dg-sort:focus-visible {
+  outline: 2px solid var(--ds-ring);
+  outline-offset: 1px;
+}
+
+.dg-sort-icon .up,
+.dg-sort-icon .down {
+  opacity: 0.35;
+}
+
+.dg-sort-icon[data-dir="asc"] .up,
+.dg-sort-icon[data-dir="desc"] .down {
+  opacity: 1;
+}
+
+[aria-sort="ascending"] .dg-sort,
+[aria-sort="descending"] .dg-sort {
+  color: var(--ds-fg);
+}
+
+/* Empty and loading states */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-sm);
+  padding: var(--ds-space-3xl) var(--ds-space-xl);
+  border: 1px dashed var(--ds-border-strong);
+  border-radius: var(--ds-radius-lg);
+  text-align: center;
+}
+
+.empty-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+  color: var(--ds-fg-muted);
+}
+
+.empty p {
+  max-width: 44ch;
+  color: var(--ds-fg-muted);
+}
+
+.empty .btn {
+  margin-top: var(--ds-space-sm);
+}
+
+.skeleton {
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-surface-muted);
+  animation: ds-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes ds-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* Forms */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-xs);
+}
+
+.field-label {
+  font-weight: var(--ds-weight-label-md);
+}
+
+.field-description {
+  color: var(--ds-fg-muted);
+  font-size: var(--ds-text-body-sm);
+}
+
+.field-error {
+  color: var(--ds-error-fg);
+  font-size: var(--ds-text-body-sm);
+}
+
+.input {
+  min-height: 32px;
+  padding: 0 var(--ds-space-md);
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+  color: var(--ds-fg);
+  font: inherit;
+  transition: border-color var(--ds-duration) var(--ds-ease);
+}
+
+.input:focus-visible {
+  outline: 2px solid var(--ds-ring);
+  outline-offset: 0;
+  border-color: var(--ds-ring);
+}
+
+.input[aria-invalid="true"],
+[data-invalid] > .input {
+  border-color: var(--ds-error);
+}
+
+/* Toast surface (positioning is library-specific, below). */
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ds-space-sm);
+  width: 356px;
+  max-width: calc(100vw - 2 * var(--ds-space-lg));
+  padding: var(--ds-space-md) var(--ds-space-lg);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-surface);
+  color: var(--ds-fg);
+  box-shadow: 0 8px 24px -12px color-mix(in oklab, var(--ds-fg) 30%, transparent);
+}
+
+.toast-title {
+  font-weight: var(--ds-weight-label-md);
+}
+
+.toast-description {
+  color: var(--ds-fg-muted);
+  font-size: var(--ds-text-body-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Last in the file so it wins over .btn and other display rules at equal specificity. */
+@media (min-width: 768px) {
+  .mobile-only {
+    display: none;
+  }
+}

@@ -1,0 +1,12 @@
+# layer | name | phase | command   (phase: install | fast | full | scheduled)
+# Rust. cargo install --locked is a no-op when the pinned version is already installed.
+L4  | install      | install   | cargo fetch --locked
+L4  | tools        | install   | cargo install --locked cargo-deny@0.22.3 cargo-machete@0.10.1 cargo-mutants@27.1.0
+L2  | format       | fast      | cargo fmt --all --check
+L2  | lint         | fast      | cargo clippy --locked --all-targets --all-features -- -D warnings
+L3a | unused-deps  | fast      | cargo machete
+L3b | deps-policy  | fast      | cargo deny check bans licenses sources
+L5b | unit-property| fast      | cargo test --locked
+L5a | integration  | full      | cargo test --locked --test '*' -- --include-ignored
+L4  | audit        | full      | cargo deny check advisories
+L5d | mutation     | scheduled | cargo mutants --no-shuffle --timeout 300

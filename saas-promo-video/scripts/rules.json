@@ -1,0 +1,213 @@
+{
+	"_note": "Defaults for beats.mjs and qa-render.mjs. Values tagged heuristic are proposed rules, not measurements: calibrate them per project in beats.json `limits`. References may tighten a limit; loosening one is the user's call, except text.wordsPerFrameMax (locked).",
+	"text": {
+		"headlineWordsMax": {
+			"value": 5,
+			"src": "heuristic"
+		},
+		"headlineWordsHardMax": {
+			"value": 8,
+			"src": "heuristic"
+		},
+		"subtextWordsMax": {
+			"value": 15,
+			"src": "heuristic"
+		},
+		"chipsMax": {
+			"value": 3,
+			"src": "heuristic"
+		},
+		"chipWordsMax": {
+			"value": 3,
+			"src": "heuristic"
+		},
+		"wordsPerFrameMax": {
+			"value": 12,
+			"src": "heuristic",
+			"measure": "legible OCR words per sampled frame",
+			"locked": true,
+			"note": "CRITICAL, locked at 12: beats.json limits may tighten it, never raise it (beats.mjs and qa-render.mjs fail SHEET-4 on a raise). UI-heavy references measured 27 to 66 (p90); this skill deliberately enforces 12, so reduce the visible UI (crop, zoom, blur, fewer rows) instead of raising the limit."
+		},
+		"wordsPer10s": {
+			"value": 16,
+			"src": "heuristic",
+			"measure": "headline + subtext + chips words, UI excluded"
+		},
+		"secondsPerWord": {
+			"value": 0.4,
+			"src": "heuristic"
+		},
+		"readPadSeconds": {
+			"value": 0.5,
+			"src": "heuristic"
+		},
+		"legibleMinHeightPct": {
+			"value": 2.4,
+			"src": "hyperframes launch.md: 26 px at 1080p",
+			"measure": "OCR word box height / frame height"
+		},
+		"headlineMinHeightPct": {
+			"value": 4,
+			"src": "heuristic"
+		}
+	},
+	"timing": {
+		"hook": {
+			"value": [
+				1.5,
+				3
+			],
+			"src": "heuristic"
+		},
+		"proof": {
+			"value": [
+				2,
+				4
+			],
+			"src": "heuristic"
+		},
+		"headline": {
+			"value": [
+				1.5,
+				2.5
+			],
+			"src": "heuristic"
+		},
+		"payoff": {
+			"value": [
+				2,
+				3
+			],
+			"src": "heuristic"
+		},
+		"close": {
+			"value": [
+				2,
+				3
+			],
+			"src": "heuristic"
+		},
+		"deadShotMaxSeconds": {
+			"value": 4,
+			"src": "heuristic",
+			"measure": "ffmpeg freezedetect n=0.001"
+		}
+	},
+	"motion": {
+		"overshootPct": {
+			"value": [
+				3,
+				8
+			],
+			"src": "heuristic"
+		},
+		"staggerMs": {
+			"value": [
+				60,
+				120
+			],
+			"src": "heuristic"
+		},
+		"exitToEntryRatio": {
+			"value": [
+				0.5,
+				0.7
+			],
+			"src": "heuristic"
+		},
+		"slowPushScale": {
+			"value": [
+				1,
+				1.06
+			],
+			"src": "heuristic"
+		}
+	},
+	"audio": {
+		"meanVolumeMinDb": {
+			"value": -45,
+			"src": "heuristic",
+			"measure": "ffmpeg volumedetect mean_volume"
+		},
+		"peakMaxDb": {
+			"value": -1,
+			"src": "heuristic",
+			"measure": "ffmpeg volumedetect max_volume"
+		},
+		"musicUnderSfxDb": {
+			"value": [
+				6,
+				10
+			],
+			"src": "heuristic"
+		},
+		"meanVolumeTargetDb": {
+			"value": [
+				-21,
+				-14
+			],
+			"src": "measured: mean_volume of the 7 references with audio was -21.0 to -15.6 dB"
+		}
+	},
+	"safeAreaPct": {
+		"16:9": 5,
+		"9:16": 8,
+		"4:5": 6,
+		"1:1": 6
+	},
+	"cuts": {
+		"sceneThreshold": {
+			"value": 0.3,
+			"src": "heuristic; at 0.3, 7 of 9 references measured 0 hard cuts",
+			"measure": "ffmpeg select gt(scene,x)"
+		},
+		"boundaryToleranceSeconds": {
+			"value": 0.3,
+			"src": "heuristic"
+		}
+	},
+	"aspects": {
+		"16:9": [
+			1920,
+			1080
+		],
+		"9:16": [
+			1080,
+			1920
+		],
+		"4:5": [
+			1080,
+			1350
+		],
+		"1:1": [
+			1080,
+			1080
+		]
+	},
+	"banned": [
+		"\\btest(ing)?\\b",
+		"\\basdf\\b",
+		"\\blorem\\b",
+		"\\bipsum\\b",
+		"\\bfoo\\b",
+		"\\bplaceholder\\b",
+		"\\bundefined\\b",
+		"\\bNaN\\b",
+		"\\bnull\\b",
+		"\\bTODO\\b",
+		"\\bxxx+\\b",
+		"\\berror\\b",
+		"\\bfailed\\b",
+		"\\boffline\\b",
+		"not available",
+		"no disponible",
+		"sin conexi[oó]n",
+		"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+		"\\bFILL\\b"
+	],
+	"allowedEmailDomains": [
+		"example.com",
+		"example.org",
+		"example.net"
+	]
+}

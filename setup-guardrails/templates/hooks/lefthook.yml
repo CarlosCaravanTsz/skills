@@ -1,0 +1,6 @@
+# Merge into an existing lefthook.yml: add only the "guardrails" command under pre-commit.
+# Install: npm i -D lefthook@2.3.2 (JS) | uv add --dev lefthook==2.3.2 (Python) | go install github.com/evilmartians/lefthook/v2@v2.3.2
+pre-commit:
+  commands:
+    guardrails:
+      run: bash .guardrails/hygiene.sh

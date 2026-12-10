@@ -1,0 +1,11 @@
+# Merge into Cargo.toml ([workspace.lints] in a workspace, then "lints.workspace = true" in each crate).
+[lints.rust]
+unsafe_code = "forbid"
+dead_code = "deny"
+unused_must_use = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "warn"
+panic = "deny"
+indexing_slicing = "warn"

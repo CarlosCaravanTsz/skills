@@ -1,0 +1,76 @@
+/* Effect UI kit parts: positioning and enter/exit states. Values come from --ds-* variables. */
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: color-mix(in oklab, black 45%, transparent);
+  transition: opacity var(--ds-duration) var(--ds-ease);
+}
+
+.drawer-backdrop[data-starting-style],
+.drawer-backdrop[data-ending-style] {
+  opacity: 0;
+}
+
+.drawer-viewport {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.drawer-popup {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-lg);
+  width: min(280px, 85vw);
+  padding: var(--ds-space-md);
+  border-right: 1px solid var(--ds-border);
+  background: var(--ds-bg);
+  color: var(--ds-fg);
+  pointer-events: auto;
+  transition: translate var(--ds-duration) var(--ds-ease);
+}
+
+.drawer-popup[data-starting-style],
+.drawer-popup[data-ending-style] {
+  translate: -100% 0;
+}
+
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline-start: var(--ds-space-sm);
+}
+
+.toast-viewport {
+  /* The viewport is a popover in the top layer: reset the browser's centered popover box. */
+  position: fixed;
+  inset: auto var(--ds-space-lg) var(--ds-space-lg) auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-sm);
+}
+
+.toast {
+  transition: opacity var(--ds-duration) var(--ds-ease), translate var(--ds-duration) var(--ds-ease);
+}
+
+.toast[data-starting-style],
+.toast[data-ending-style] {
+  opacity: 0;
+  translate: 0 var(--ds-space-sm);
+}
+
+.toast > div {
+  flex: 1;
+  min-width: 0;
+}

@@ -1,0 +1,2 @@
+# <bytes> <path>: legacy files over the token budget. They may shrink, never grow.
+# Regenerate with: bash .guardrails/size-ratchet.sh

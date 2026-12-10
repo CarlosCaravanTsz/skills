@@ -1,0 +1,28 @@
+<template>
+	<!-- Close: centered lockup, the mark is performed, one CTA line on screen >= 2 s. If the previous world hands over an anchor object, start the mark at full size where that object ends. -->
+	<style>
+		#root { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 36px; font-family: var(--font-display); color: var(--ink); }
+		#c-lockup { display: flex; align-items: center; gap: 28px; }
+		#c-mark { width: 120px; height: 120px; border-radius: 30px; background: var(--accent); }
+		#c-word { font-size: 104px; font-weight: 700; letter-spacing: -0.04em; clip-path: inset(0 100% 0 0); }
+		#c-cta { font-size: 40px; color: var(--ink-2); opacity: 0; }
+	</style>
+	<div id="root" data-composition-id="close" data-width="1920" data-height="1080">
+		<div id="c-stage" class="clip" data-start="0" data-duration="2.5">
+			<div id="c-lockup">
+				<!-- Replace with the brand's own logo file: <img id="c-mark" src="assets/logo.svg">. Never redraw a logo. -->
+				<div id="c-mark"></div>
+				<div id="c-word">FILL</div>
+			</div>
+			<div id="c-cta">FILL</div>
+		</div>
+	</div>
+	<script>
+		const tl = gsap.timeline({ paused: true });
+		// The mark starts where the product world's counter ended (anchor), so it does not scale in from 0.
+		tl.fromTo("#c-mark", { scale: 1, rotation: 0 }, { scale: 1.08, duration: 0.18, ease: "power2.out", yoyo: true, repeat: 1 }, 0.05);
+		tl.fromTo("#c-word", { clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.5, ease: "power3.out" }, 0.1);
+		tl.fromTo("#c-cta", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.5, ease: "expo.out" }, 0.3);
+		window.__timelines["close"] = tl;
+	</script>
+</template>

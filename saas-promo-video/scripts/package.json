@@ -1,0 +1,12 @@
+{
+	"name": "promo-video-tools",
+	"private": true,
+	"type": "module",
+	"engines": {
+		"node": ">=22.19.0"
+	},
+	"dependencies": {
+		"playwright": "1.65.2",
+		"tesseract.js": "7.0.0"
+	}
+}

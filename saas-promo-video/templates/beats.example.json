@@ -1,0 +1,163 @@
+{
+	"product": "Tallyo (fictional)",
+	"message": "Tallyo matches every incoming payment to its invoice in one click.",
+	"audience": "Finance leads at small SaaS companies",
+	"aspect": "16:9",
+	"size": [
+		1920,
+		1080
+	],
+	"fps": 30,
+	"duration": 20,
+	"style": {
+		"direction": "A, light ledger (picked over B, dark ground, after two 4 s spikes of b2): cool white ground, one cobalt accent, rebuilt UI card with soft depth, camera pushes, glow light shifts as transitions",
+		"accent": "#3B5BFD",
+		"background": "#F5F6F8 to #E8EDF8 radial",
+		"ink": "#0D1117 / #667085",
+		"fonts": [
+			"Inter"
+		],
+		"music": "assets/audio/bed.wav"
+	},
+	"audio": "music+sfx",
+	"audioReason": "",
+	"cta": "Try it free at tallyo.example",
+	"doNotShow": [
+		"real customer data",
+		"PII",
+		"invented testimonials",
+		"real bank names or account numbers"
+	],
+	"references": [
+		{
+			"file": "refs/reference-a.mp4",
+			"analysis": "refs-analysis/reference-a/analysis.json",
+			"measured": {
+				"beats": 8,
+				"medianBeatSeconds": 1,
+				"cuts": 0,
+				"wordsPerFrameP90": 12,
+				"audio": "yes"
+			},
+			"notes": "9 s single-idea video: dark window on white, 4-5 word caption on top, camera pushes to one picker while the cursor chooses; the camera move is the transition. 0 hard cuts."
+		}
+	],
+	"limits": {},
+	"limitsReason": "",
+	"beats": [
+		{
+			"id": "b1",
+			"kind": "hook",
+			"start": 0,
+			"end": 3,
+			"intent": "Name the pain: month-end close is a chore",
+			"visual": "Headline alone on the light ground",
+			"camera": "slow push 1.00 to 1.05",
+			"text": "Month-end. Again.",
+			"subtext": "",
+			"chips": [],
+			"transition": {
+				"type": "push",
+				"anchor": "headline exits upward on the same motion the payments window rises in; glow brightens"
+			},
+			"sfx": [
+				"whoosh at 2.8"
+			]
+		},
+		{
+			"id": "b2",
+			"kind": "proof",
+			"start": 3,
+			"end": 7,
+			"intent": "Click Auto-match -> matching starts",
+			"visual": "Incoming payments card with three Unmatched rows and the Auto-match button",
+			"camera": "window settles, push 1.0 to 1.4 on the button, focus ring on it",
+			"text": "One click.",
+			"subtext": "",
+			"chips": [],
+			"transition": {
+				"type": "push",
+				"anchor": "same card; camera glides from the header down to the rows"
+			},
+			"sfx": [
+				"click at 5.6"
+			]
+		},
+		{
+			"id": "b3",
+			"kind": "proof",
+			"start": 7,
+			"end": 11,
+			"intent": "Rows flip to Matched one by one -> the list is clean",
+			"visual": "The three payment rows, pills turning to the accent Matched state",
+			"camera": "push follows the rows, stagger 120 ms",
+			"text": "All matched.",
+			"subtext": "",
+			"chips": [],
+			"transition": {
+				"type": "scale",
+				"anchor": "first row expands into the match detail card in place"
+			},
+			"sfx": [
+				"pop x3 from 7.6"
+			]
+		},
+		{
+			"id": "b4",
+			"kind": "proof",
+			"start": 11,
+			"end": 15,
+			"intent": "Open one match -> the linked invoice is attached",
+			"visual": "Match detail card: payment Northwind Supply $12,400.00 linked to invoice INV-2041",
+			"camera": "push to 1.6 on the card, focus ring on the invoice link",
+			"text": "Invoice attached.",
+			"subtext": "",
+			"chips": [],
+			"transition": {
+				"type": "scale",
+				"anchor": "camera pulls back to the whole card, the counter takes its place"
+			},
+			"sfx": [
+				"whoosh at 11.1"
+			]
+		},
+		{
+			"id": "b5",
+			"kind": "payoff",
+			"start": 15,
+			"end": 17.5,
+			"intent": "Result: nothing left to reconcile",
+			"visual": "Large 0 unmatched counter over the dimmed card",
+			"camera": "pull back to 1.0",
+			"text": "Month-end, done.",
+			"subtext": "",
+			"chips": [],
+			"transition": {
+				"type": "light",
+				"anchor": "the accent counter shrinks into the logo mark position"
+			},
+			"sfx": [
+				"hit at 15.2"
+			]
+		},
+		{
+			"id": "b6",
+			"kind": "close",
+			"start": 17.5,
+			"end": 20,
+			"intent": "Brand and one CTA",
+			"visual": "Logo mark springs in, wordmark wipes, CTA line",
+			"camera": "static, held",
+			"text": "Tallyo",
+			"subtext": "",
+			"chips": [],
+			"transition": {
+				"type": "end",
+				"anchor": ""
+			},
+			"sfx": [
+				"pop at 17.6"
+			]
+		}
+	]
+}

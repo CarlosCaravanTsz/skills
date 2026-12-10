@@ -1,0 +1,10 @@
+# Merge into an existing .pre-commit-config.yaml (pre-commit or prek): append this hook to the local repo.
+repos:
+  - repo: local
+    hooks:
+      - id: guardrails-hygiene
+        name: guardrails hygiene
+        entry: bash .guardrails/hygiene.sh
+        language: system
+        pass_filenames: false
+        always_run: true

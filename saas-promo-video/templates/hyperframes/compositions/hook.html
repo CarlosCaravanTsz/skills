@@ -1,0 +1,22 @@
+<template>
+	<!-- Hook: one line, accent on one word, slow push. Frame 0 already shows the first word (social thumbnail). Exit on the motion the next world enters with. -->
+	<style>
+		#root { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--font-display); }
+		#hook-line { display: flex; gap: 0.28em; font-size: 124px; font-weight: 700; letter-spacing: -0.045em; color: var(--ink); }
+		#hook-line .w { display: inline-block; }
+		#hook-line .accent { color: var(--accent); }
+	</style>
+	<div id="root" data-composition-id="hook" data-width="1920" data-height="1080">
+		<div id="hook-stage" class="clip" data-start="0" data-duration="3">
+			<h1 id="hook-line"><span class="w">FILL</span><span class="w accent">FILL</span></h1>
+		</div>
+	</div>
+	<script>
+		const tl = gsap.timeline({ paused: true });
+		// Frame 0 is the social thumbnail: the first word is already on screen.
+		tl.fromTo("#hook-line .accent", { opacity: 0, filter: "blur(10px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.45, ease: "expo.out" }, 0.6);
+		tl.fromTo("#hook-line", { scale: 1 }, { scale: 1.05, duration: 3, ease: "power1.inOut" }, 0);
+		tl.to("#hook-line", { opacity: 0, filter: "blur(8px)", y: -60, duration: 0.3, ease: "power3.in" }, 2.65);
+		window.__timelines["hook"] = tl;
+	</script>
+</template>

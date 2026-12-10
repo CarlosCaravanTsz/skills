@@ -1,0 +1,14 @@
+# layer | name | phase | command   (phase: install | fast | full | scheduled)
+# TypeScript / JavaScript. Swap "npm ci" and "npx --no-install" for the detected package manager
+# (references/typescript.md#package-managers). Keep the repo's existing tool when it covers the gate.
+L4  | install      | install   | npm ci
+L2  | format       | fast      | npx --no-install oxfmt --check .
+L2  | lint         | fast      | npx --no-install oxlint --type-aware --deny-warnings
+L2  | typecheck    | fast      | npx --no-install tsc --noEmit
+L3a | dead-code    | fast      | npx --no-install knip
+L3b | boundaries   | fast      | npx --no-install depcruise src --config .dependency-cruiser.cjs
+L5b | unit-property| fast      | npx --no-install vitest run
+L5a | integration  | full      | npm run test:integration
+L5a | e2e          | full      | npx --no-install playwright test
+L4  | audit        | full      | npm audit --audit-level=high --omit=dev
+L5d | mutation     | scheduled | npx --no-install stryker run

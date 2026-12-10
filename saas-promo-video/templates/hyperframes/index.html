@@ -1,0 +1,58 @@
+<!doctype html>
+<!--
+  Root composition. One sub-composition per world (hook, product, close), not one per beat.
+  Size: set data-width/data-height on #root and every host, the viewport meta and the html/body size to beats.json "size":
+  16:9 1920x1080, 9:16 1080x1920, 4:5 1080x1350, 1:1 1080x1080. Also change CX/CY in product.html.
+  Times: copy start/end from beats.json. A host's data-duration spans its world's beats.
+-->
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=1920, height=1080" />
+		<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+		<style>
+			/* Tokens from beats.json style: one accent, two neutrals, max two families. Scenes use only these variables (TOK-1). */
+			:root {
+				--ground: #f5f6f8;
+				--ground-2: #e8edf8;
+				--surface: #ffffff;
+				--line: #e4e7ec;
+				--ink: #0d1117;
+				--ink-2: #667085;
+				--accent: #3b5bfd;
+				--accent-soft: #e9edff;
+				--on-accent: #ffffff;
+				--font-display: "Inter", sans-serif;
+				--font-ui: "Inter", sans-serif;
+			}
+			* { margin: 0; padding: 0; box-sizing: border-box; }
+			html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--ground); }
+			#bg { position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 40%, var(--ground) 0%, var(--ground-2) 100%); }
+			#glow { position: absolute; width: 1400px; height: 1400px; left: 260px; top: -160px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 18%, transparent), transparent); opacity: 0; }
+		</style>
+	</head>
+	<body>
+		<div id="root" data-composition-id="main" data-start="0" data-duration="20" data-width="1920" data-height="1080">
+			<div id="bg" class="clip" data-start="0" data-duration="20" data-track-index="0"></div>
+			<div id="glow" class="clip" data-start="0" data-duration="20" data-track-index="0"></div>
+
+			<div id="hook" data-composition-id="hook" data-composition-src="compositions/hook.html" data-start="0" data-duration="3" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+			<div id="product" data-composition-id="product" data-composition-src="compositions/product.html" data-start="3" data-duration="14.5" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+			<div id="close" data-composition-id="close" data-composition-src="compositions/close.html" data-start="17.5" data-duration="2.5" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+
+			<audio id="bed" class="clip" src="assets/audio/bed.wav" data-start="0" data-duration="20" data-track-index="8" data-volume="1"></audio>
+			<!-- One SFX per visible action, all on one lane (a second lane only where two overlap). Times are absolute seconds. -->
+			<audio id="sfx-whoosh-1" class="clip" src="assets/audio/whoosh.wav" data-start="2.8" data-duration="0.45" data-track-index="9" data-volume="0.8"></audio>
+			<audio id="sfx-click-1" class="clip" src="assets/audio/click.wav" data-start="5.6" data-duration="0.04" data-track-index="9" data-volume="1"></audio>
+			<audio id="sfx-pop-1" class="clip" src="assets/audio/pop.wav" data-start="7.6" data-duration="0.25" data-track-index="9" data-volume="0.7"></audio>
+			<audio id="sfx-hit-1" class="clip" src="assets/audio/hit.wav" data-start="15.2" data-duration="1.2" data-track-index="9" data-volume="0.9"></audio>
+		</div>
+		<script>
+			const tl = gsap.timeline({ paused: true });
+			tl.fromTo("#glow", { opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1, duration: 1.2, ease: "power2.inOut" }, 2.4);
+			tl.to("#glow", { opacity: 0.4, x: -220, duration: 2, ease: "power2.inOut" }, 14.6);
+			tl.to("#glow", { opacity: 0.9, x: 0, duration: 1.2, ease: "power2.inOut" }, 17.2);
+			window.__timelines["main"] = tl;
+		</script>
+	</body>
+</html>

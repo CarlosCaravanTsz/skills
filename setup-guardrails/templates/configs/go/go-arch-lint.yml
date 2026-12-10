@@ -1,0 +1,15 @@
+# .go-arch-lint.yml: which component may import which. Edit the components to match internal/.
+version: 3
+workdir: .
+allow:
+  depOnAnyVendor: true
+components:
+  cmd:      { in: cmd/** }
+  adapters: { in: internal/adapters/** }
+  app:      { in: internal/app/** }
+  domain:   { in: internal/domain/** }
+deps:
+  cmd:      { mayDependOn: [adapters, app, domain] }
+  adapters: { mayDependOn: [app, domain] }
+  app:      { mayDependOn: [domain] }
+  domain:   { mayDependOn: [] }

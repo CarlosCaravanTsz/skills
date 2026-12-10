@@ -1,0 +1,26 @@
+# setup-guardrails: commit hygiene config (layer L1). One "key = value" per line; values are space-separated.
+# Read by .guardrails/hygiene.sh. Unset keys use the script defaults shown here.
+
+# Token budget per file: bytes / 4. 5500 tokens = 22000 bytes.
+max_tokens = 5500
+
+# Never committed. "dir/" matches the folder at any depth; other globs match the path or the file name.
+forbidden = .env .env.* *.pem *.key *.p12 *.pfx id_rsa id_rsa.* id_ed25519 id_ed25519.* node_modules/ __pycache__/ .venv/ .DS_Store
+allowed = .env.example .env.sample .env.template *.pub
+
+# Exempt from the token budget (lockfiles, generated or vendored files). Binary files are always exempt.
+size_ignore = *.lock package-lock.json pnpm-lock.yaml go.sum *.svg *.min.js *.min.css *.snap *.ipynb
+
+# Forward-only migrations: committed files under these folders may not be edited, renamed or deleted.
+# Fill from detect.py "migrations". Empty disables the rule.
+migrations =
+migrations_ignore = migration_lock.toml __init__.py _journal.json .keep .gitkeep
+
+# gitleaks: auto (scan when installed locally, required in --range/CI mode) | required | off
+secret_scan = auto
+
+# Format check on staged files: the command gets the matching staged paths appended.
+# One pair per stack: format_check.<name> = <command> and format_glob.<name> = <globs>.
+# Leave unset when the existing hook runner already formats staged files.
+# format_check.ts = npx --no-install oxfmt --check
+# format_glob.ts = *.ts *.tsx *.js *.mjs *.json *.md

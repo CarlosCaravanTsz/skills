@@ -1,0 +1,25 @@
+# .golangci.yml (golangci-lint v2). Formatters run in L2 "format" via gofmt.
+version: "2"
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - depguard
+    - errorlint
+    - exhaustive
+    - gosec
+    - nilerr
+    - revive
+    - unparam
+  settings:
+    depguard:
+      rules:
+        domain-is-pure:
+          files: ["**/internal/domain/**"]
+          deny:
+            - pkg: net/http
+              desc: domain is pure; move IO to an adapter
+            - pkg: database/sql
+              desc: domain is pure; move IO to an adapter
+run:
+  timeout: 5m
