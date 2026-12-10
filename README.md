@@ -14,7 +14,6 @@ Skills for a TypeScript-native-first Software Factory, SaaS UI design, and produ
   - Turbo caching and CI.
 
   `CODING_STANDARDS.md` is reserved for judgement rules.
-- **software-factory**: shared vocabulary for designing a software factory — its tasks, triggers, runs, runners, ticket trackers, git hosts, and observability platforms.
 
 ## Design (SaaS UI)
 
