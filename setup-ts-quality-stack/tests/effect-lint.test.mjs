@@ -1,11 +1,13 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, before, test } from "node:test"
 
 const templates = new URL("../templates/", import.meta.url)
+const fixtures = new URL("./fixtures/", import.meta.url)
 const consumer = mkdtempSync(join(tmpdir(), "ts-quality-effect-"))
 const apiProbe = "apps/api/src/effect-lint-probe.ts"
 const advisoryProbe =
@@ -72,6 +74,15 @@ before(() => {
   cpSync(new URL("scaffold/", templates), consumer, { recursive: true })
   cpSync(new URL("oxlintrc.json", templates), join(consumer, ".oxlintrc.json"))
   cpSync(new URL("oxlintrc.effect.json", templates), join(consumer, ".oxlintrc.effect.json"))
+  cpSync(new URL("oxfmtrc.json", templates), join(consumer, ".oxfmtrc.json"))
+  cpSync(new URL("knip.json", templates), join(consumer, "knip.json"))
+  cpSync(new URL("anti-slop/", templates), join(consumer, "tools/oxlint/anti-slop"), {
+    recursive: true,
+  })
+  cpSync(new URL("effect-ui/", fixtures), join(consumer, "apps/ui"), { recursive: true })
+  const knip = JSON.parse(readFileSync(join(consumer, "knip.json"), "utf8"))
+  knip.workspaces["apps/ui"] = { entry: ["src/main.ts"] }
+  writeFileSync(join(consumer, "knip.json"), JSON.stringify(knip))
   mkdirSync(join(consumer, "scripts"), { recursive: true })
   cpSync(new URL("lint-effect.mjs", templates), join(consumer, "scripts/lint-effect.mjs"))
   succeeds("git", ["init", "--quiet"])
@@ -164,24 +175,131 @@ test("consumer can promote an observed Effect warning through its rule config", 
   )
 })
 
-test("consumer lint requires bounded retry policies in API production code", () => {
-  const unbounded = `import { Effect, Schedule } from "effect"
-export const fetchWithRetry = Effect.retry(Effect.fail("Unavailable"), Schedule.spaced("1 second"))
-`
-  withProbe(apiProbe, unbounded, () => {
+const fixture = (path) => readFileSync(new URL(path, fixtures), "utf8")
+
+test("vendored anti-slop sources match the pinned upstream hashes", () => {
+  const dir = new URL("anti-slop/", templates)
+  const listed = readFileSync(new URL("UPSTREAM.sha256", dir), "utf8").trim().split("\n")
+  assert.equal(listed.length, 9)
+  for (const line of listed) {
+    const [hash, path] = line.split(/\s+/)
+    const actual = createHash("sha256").update(readFileSync(new URL(path, dir))).digest("hex")
+    assert.equal(actual, hash, path)
+  }
+})
+
+test("Effect UI idioms and compliant server code pass lint, typecheck and unit tests", () => {
+  withProbe("apps/api/src/server-good.ts", fixture("effect-rules/good/server.ts"), () => {
+    const lint = succeeds("bun", ["run", "lint"])
+    assert.doesNotMatch(lint, /error (anti-slop|anti-slop-effect|effect|enfect|effecttsgo)\(/)
+    succeeds("bun", ["run", "typecheck"])
+    succeeds("bun", ["run", "test:unit"])
+  })
+})
+
+test("knip reports nothing for the Effect UI fixture", () => {
+  const { output } = run("bun", ["run", "lint:deadcode"])
+  assert.doesNotMatch(output, /apps\/ui|ui-app/)
+})
+
+test("Effect UI experimental APIs warn by default and stay quiet with the documented override", () => {
+  assert.match(succeeds("bun", ["run", "lint"]), /warning effecttsgo\(experimental-api-usage\)/)
+  withJsonChange(
+    ".oxlintrc.effect.json",
+    (config) => {
+      config.overrides = [
+        { files: ["apps/ui/**"], rules: { "effecttsgo/experimental-api-usage": "off" } },
+      ]
+    },
+    () => {
+      assert.doesNotMatch(succeeds("bun", ["run", "lint"]), /experimental-api-usage/)
+    },
+  )
+})
+
+const adoptedRules = [
+  ["unbounded-retry", "lint", /error anti-slop-effect\(no-unbounded-retry\)/],
+  ["missing-cause", "lint", /error anti-slop-effect\(require-cause-when-narrowing\)/],
+  ["throw-in-gen", "lint", /error anti-slop-effect\(throw-in-effect-gen\)/],
+  ["ordie-in-service", "lint", /error anti-slop-effect\(no-ordie-in-service-construction\)/],
+  ["service-parameter", "lint", /error anti-slop-effect\(no-service-parameters\)/],
+  ["context-roundtrip", "lint", /error anti-slop-effect\(prefer-yield-service\)/],
+  ["reprovide-ambient", "lint", /error anti-slop\(no-reprovide-ambient-service\)/],
+  ["silent-catch-all", "lint", /error effect\(noSilentCatchAll\)/],
+  ["eager-acquire", "lint", /error effect\(noEagerAcquire\)/],
+  ["unbounded-concurrency", "lint", /error effect\(noUnboundedConcurrency\)/],
+  ["per-call-cache", "lint", /error effect\(noPerCallCacheConstruction\)/],
+  ["collect-unbounded-stream", "lint", /error effect\(noRunCollectOnUnboundedStream\)/],
+  ["run-in-body", "lint", /error enfect\(effect-run-in-body\)/],
+  ["plain-secret", "lint", /error enfect\(prefer-redacted-config\)/],
+  ["tag-dispatch", "lint:effect", /error effecttsgo\(catch-all-tag-dispatch-to-catch-tag\)/],
+  ["catch-if-tag", "lint:effect", /error effecttsgo\(catch-if-tag-to-catch-tag\)/],
+  ["run-inside-effect", "lint:effect", /error effecttsgo\(run-effect-inside-effect\)/],
+]
+
+for (const [name, script, expected] of adoptedRules) {
+  test(`adopted rule blocks its bad case: ${name}`, () => {
+    const source = fixture(`effect-rules/bad/${name}.ts`)
+    withProbe(`apps/api/src/probe-${name}.ts`, source, () => {
+      const { status, output } = run("bun", ["run", script])
+      assert.match(output, expected)
+      assert.notEqual(status, 0)
+    })
+    // The same source passes where the rules do not apply: tests and fixtures.
+    if (script === "lint") {
+      withProbe(`apps/api/test/probe-${name}.ts`, source, () => {
+        assert.doesNotMatch(succeeds("bun", ["run", "lint"]), expected)
+      })
+    }
+  })
+}
+
+test("unbounded retry is blocked in worker code, and Schedule.upTo counts as a bound", () => {
+  mkdirSync(join(consumer, "apps/worker/src"), { recursive: true })
+  const bad = fixture("effect-rules/bad/unbounded-retry.ts")
+  withProbe("apps/worker/src/probe.ts", bad, () => {
     const { status, output } = run("bun", ["run", "lint"])
-    assert.match(output, /error effect\(noUnboundedRetry\)/)
+    assert.match(output, /error anti-slop-effect\(no-unbounded-retry\)/)
     assert.notEqual(status, 0)
   })
-  withProbe("apps/api/test/effect-lint-probe.ts", unbounded, () => {
-    assert.doesNotMatch(succeeds("bun", ["run", "lint"]), /noUnboundedRetry/)
-  })
   const bounded = `import { Effect, Schedule } from "effect"
-export const fetchWithRetry = Effect.retry(Effect.fail("Unavailable"), { schedule: Schedule.spaced("1 second"), times: 3 })
+declare const fetchData: Effect.Effect<string, "Unavailable">
+export const withRetry = fetchData.pipe(
+  Effect.retry(Schedule.spaced("1 second").pipe(Schedule.upTo({ times: 3 }))),
+)
+export const withTimes = Effect.retry(fetchData, { schedule: Schedule.spaced("1 second"), times: 3 })
 `
-  withProbe(apiProbe, bounded, () => {
-    assert.doesNotMatch(succeeds("bun", ["run", "lint"]), /noUnboundedRetry/)
+  withProbe("apps/worker/src/bounded.ts", bounded, () => {
+    assert.doesNotMatch(succeeds("bun", ["run", "lint"]), /no-unbounded-retry|noUnboundedRetry/)
   })
+  rmSync(join(consumer, "apps/worker"), { recursive: true, force: true })
+})
+
+test("runtime entrypoints may run effects and colocated tests are not production code", () => {
+  const entry = fixture("effect-rules/bad/run-in-body.ts")
+  withProbe("apps/api/src/worker.ts", entry, () => {
+    assert.doesNotMatch(succeeds("bun", ["run", "lint"]), /effect-run-in-body/)
+  })
+  withProbe("apps/api/src/colocated.test.ts", entry, () => {
+    assert.doesNotMatch(succeeds("bun", ["run", "lint"]), /effect-run-in-body/)
+  })
+})
+
+test("non-null assertions are allowed only in runtime entrypoints", () => {
+  mkdirSync(join(consumer, "apps/probe/src"), { recursive: true })
+  const source = `export const root = document.getElementById("root")!\n`
+  withProbe("apps/probe/src/main.ts", source, () => {
+    assert.doesNotMatch(run("bun", ["run", "lint"]).output, /no-non-null-assertion/)
+  })
+  withProbe("apps/probe/src/elsewhere.ts", source, () => {
+    assert.match(run("bun", ["run", "lint"]).output, /no-non-null-assertion/)
+  })
+  rmSync(join(consumer, "apps/probe"), { recursive: true, force: true })
+})
+
+test("the old community retry rule is no longer loaded", () => {
+  const config = readFileSync(join(consumer, ".oxlintrc.json"), "utf8")
+  assert.doesNotMatch(config, /noUnboundedRetry/)
 })
 
 test("consumer lint rejects an incompatible installed TypeScript version", () => {

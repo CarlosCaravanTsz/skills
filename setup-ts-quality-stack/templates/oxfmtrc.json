@@ -24,7 +24,8 @@
     ".claude",
     "reports",
     "**/.stryker-tmp",
-    "bun.lock"
+    "bun.lock",
+    "tools/oxlint"
   ],
   "overrides": [
     {

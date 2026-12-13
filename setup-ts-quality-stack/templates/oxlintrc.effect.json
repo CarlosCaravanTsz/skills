@@ -14,6 +14,12 @@
     "apps/web/components/ui/**",
     "reports/**",
     ".agents/**",
-    "scripts/**"
-  ]
+    "scripts/**",
+    "tools/**"
+  ],
+  "rules": {
+    "effecttsgo/catch-all-tag-dispatch-to-catch-tag": "error",
+    "effecttsgo/catch-if-tag-to-catch-tag": "error",
+    "effecttsgo/run-effect-inside-effect": "error"
+  }
 }

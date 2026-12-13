@@ -27,7 +27,8 @@
     "apps/web/components/ui/**",
     "reports/**",
     ".agents/**",
-    "scripts/**"
+    "scripts/**",
+    "tools/**"
   ],
   "rules": {
     "eqeqeq": "error",
@@ -69,11 +70,36 @@
   },
   "overrides": [
     {
-      "files": ["apps/api/src/**/*.ts"],
-      "excludeFiles": ["**/*.{test,spec}.ts", "**/fixtures/**"],
-      "jsPlugins": ["oxlint-plugin-effect/plugin"],
+      "files": ["apps/*/src/**/*.{ts,tsx}", "packages/*/src/**/*.{ts,tsx}"],
+      "excludeFiles": ["**/*.{test,spec}.{ts,tsx}", "**/test/**", "**/tests/**", "**/fixtures/**"],
+      "jsPlugins": [
+        { "name": "anti-slop", "specifier": "./tools/oxlint/anti-slop/index.ts" },
+        { "name": "anti-slop-effect", "specifier": "./tools/oxlint/anti-slop/effect/index.ts" },
+        { "name": "effect", "specifier": "oxlint-plugin-effect/plugin" },
+        { "name": "enfect", "specifier": "@enfect/oxlint" }
+      ],
       "rules": {
-        "effect/noUnboundedRetry": "error"
+        "anti-slop-effect/no-unbounded-retry": "error",
+        "anti-slop-effect/require-cause-when-narrowing": "error",
+        "anti-slop-effect/throw-in-effect-gen": "error",
+        "anti-slop-effect/no-ordie-in-service-construction": "error",
+        "anti-slop-effect/no-service-parameters": "error",
+        "anti-slop-effect/prefer-yield-service": "error",
+        "anti-slop/no-reprovide-ambient-service": "error",
+        "effect/noSilentCatchAll": "error",
+        "effect/noEagerAcquire": "error",
+        "effect/noUnboundedConcurrency": "error",
+        "effect/noPerCallCacheConstruction": "error",
+        "effect/noRunCollectOnUnboundedStream": "error",
+        "enfect/effect-run-in-body": "error",
+        "enfect/prefer-redacted-config": "error"
+      }
+    },
+    {
+      "files": ["apps/*/src/main.{ts,tsx}", "apps/*/src/worker.ts", "apps/*/src/bin/**"],
+      "rules": {
+        "enfect/effect-run-in-body": "off",
+        "typescript/no-non-null-assertion": "off"
       }
     },
     {
