@@ -5,7 +5,7 @@ Skills for a TypeScript-native-first Software Factory, SaaS UI design, and produ
 ## Engineering
 
 - **setup-guardrails**: sets up or audits automated repo guardrails (commit hygiene, lint/type/boundary gates, tests, supply chain, CI) matched to the stack (TS/JS with Node or Bun, Python, Go, Rust, and extensible to other stacks) using a single `.guardrails/gates` source of truth locally and in CI. Generalizes `setup-ts-quality-stack` beyond TypeScript.
-- **setup-ts-quality-stack**: scaffolds a new Bun + Turborepo monorepo (`apps/web`, `apps/api`, `packages/core`, `packages/ui`) or retrofits an existing repo with the automated quality stack for Effect-based projects:
+- **setup-ts-quality-stack** (1.1.0): scaffolds a new Bun + Turborepo monorepo (`apps/web`, `apps/api`, `packages/core`, `packages/ui`) or retrofits an existing repo with the automated quality stack for Effect-based projects:
   - formatting (oxfmt) and type-aware linting (oxlint);
   - deep-module boundaries with dependency-cruiser, where `package.json#exports` is the public API;
   - dead-code detection (knip) and a 5.5k-token file-size guard;

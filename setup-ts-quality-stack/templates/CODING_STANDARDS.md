@@ -1,6 +1,6 @@
 # Coding Standards
 
-Judgement and architectural standards for this TypeScript + Effect + Oxlint/Oxfmt repository. Mechanical rules (formatting, import sorting, unused exports, file-size budget, module boundaries, type-aware lint, a11y, forward-only migrations) are enforced by tooling and intentionally omitted here.
+Judgement and architectural standards for this TypeScript + Effect + Oxlint/Oxfmt repository. Mechanical rules (formatting, import sorting, unused exports, file-size budget, module boundaries, type-aware lint, Effect lint, a11y, forward-only migrations) are enforced by tooling and intentionally omitted here.
 
 **Where a rule lives.** Put each convention on the highest rung that can hold it: a type or API that makes the mistake impossible to write, then a lint/boundary rule, and only then a sentence in this file. If an item below can be automated, move it to tooling and delete it here. Keep one paved path per concern: when two ways to do the same thing exist, delete one.
 
@@ -26,12 +26,11 @@ Judgement and architectural standards for this TypeScript + Effect + Oxlint/Oxfm
 
 - **Pure core (`R = never`).** `packages/core` holds pure business logic with zero IO, services, layers, config, or implicit clocks. Pass time, configuration, and loaded aggregates explicitly.
 - **Effect at effectful boundaries only.** Write pure decisions as plain functions over tagged values; do not wrap pure rules in `Effect.gen` to look sophisticated. Database, network, filesystem, clock, configuration and provider work go behind named services.
-- **Retries and transactions.** Retry only typed transient failures, and only when the operation is proven idempotent. Keep provider/network calls outside authoritative database transactions.
+- **Retries and transactions.** Retry only typed transient failures, and only when the operation is proven idempotent. Keep provider/network calls outside authoritative database transactions. Lint enforces that every retry has a bound.
 - **Explicit lifecycle only when time is essential.** Use an explicit state machine when modes change which events are legal, or when work needs cancellation, retries, resumability or child work. Keep guards pure and synchronous, keep effects in invoked actors/services, and normalize persisted state before it gains authority. Parsing, validation and one-shot migrations stay plain functions.
-- **Typed errors vs. defects.** Expected domain and API failures belong in the typed error channel (`Data.TaggedError` / `Schema.TaggedError`). Reserve `Effect.die` and untyped throws strictly for unrecoverable invariants or programmer bugs.
-- **No `Effect.runPromise` / `Effect.runSync` inside libraries or services.** Execute effects only at top-level runtime edges (HTTP handlers, worker entrypoints, UI API client edge, tests).
-- **Config at startup.** Decode each app's configuration once at startup with `effect/Config` against its `.env.example` contract; secrets are `Config.Redacted`, browser-visible keys are declared separately.
-- **Scoped resources & structured telemetry.** Manage resource lifecycles with `Effect.acquireRelease` and scoped `Layer`s. Emit backend/worker logs through `Effect.log*` with structured annotations rather than `console.*`.
+- **Typed errors vs. defects.** Expected domain and API failures belong in the typed error channel (`Data.TaggedError` / `Schema.TaggedError`). Decide per failure whether it is expected (typed) or a programmer bug (defect). Lint blocks `throw` inside `Effect.gen`, `orDie` in service construction and silent `catchAll`.
+- **Config at startup.** Decode each app's configuration once at startup with `effect/Config` against its `.env.example` contract. Browser-visible keys are declared separately.
+- **Scoped resources & structured telemetry.** Manage resource lifecycles with scoped `Layer`s. Emit backend/worker logs through `Effect.log*` with structured annotations rather than `console.*`.
 
 ## 4. Web / UI Discipline (if applicable)
 

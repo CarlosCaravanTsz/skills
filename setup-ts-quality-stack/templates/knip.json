@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "ignore": [".agents/**", "apps/web/components/ui/**", "apps/web/public/**"],
+  "ignore": [".agents/**", "apps/web/components/ui/**", "apps/web/public/**", "tools/oxlint/**"],
   "includeEntryExports": true,
   "workspaces": {
     ".": {

@@ -1,7 +1,7 @@
-# Toolchain notes (verified against source, Nov 2026)
+# Toolchain notes (verified against source, Dec 2026)
 
-Pinned set used by the scaffold: Bun 1.4.5, Node 24 (CI, Node-hosted tooling), TypeScript 7.0.2, Effect 4.1.5,
-Vitest 5.1.1, fast-check 4.11.0, Stryker 10.1.1, oxlint 1.95.0, oxfmt 0.80.0, dependency-cruiser 18.9.0,
+Pinned set used by the scaffold: Bun 1.4.5, Node 24 (CI, Node-hosted tooling), TypeScript 7.0.2, Effect 4.2.1,
+Vitest 5.1.1, fast-check 4.11.0, Stryker 10.1.1, oxlint 1.97.0, oxfmt 0.80.0, dependency-cruiser 18.9.0,
 knip 6.48.0, Turborepo 2.11.13, Next 16.4.6, React 19.3.1. Bump them together and rerun the acceptance
 checks in SKILL.md step 9.
 
@@ -40,7 +40,7 @@ checks in SKILL.md step 9.
 - A workspace `turbo.json` uses `extends: ["//"]`. Its arrays REPLACE the root ones unless they start with
   `"$TURBO_EXTENDS$"`.
 
-## Effect 4 (stable 4.1.x)
+## Effect 4 (stable 4.2.x)
 
 - `Either` is gone: use `Result`. Secrets: `Config.Redacted("KEY")` (PascalCase constructors:
   `Config.String`, `Config.Port`, ...). `Config.redacted` was v3 / the effect-smol beta.
@@ -68,7 +68,8 @@ checks in SKILL.md step 9.
 
 ## Effect lint
 
-The scaffold pairs TypeScript `7.0.2`, Oxlint `1.95.0`, `oxlint-tsgolint` `7.0.2009` and `@effect/tsgo` `0.74.1`.
+The scaffold pairs TypeScript `7.0.2`, Oxlint `1.97.0`, `oxlint-tsgolint` `7.0.2009` and `@effect/tsgo` `0.77.1`.
+`@oxlint/plugins` must equal the Oxlint version. `@effect/tsgo` 0.78.0 is out and adds one rule (`empty-schema-struct-in-tool`) with the same matrix; 1.1.0 stays on 0.77.1.
 When updating one pin, check the matrix for the chosen `@effect/tsgo` release and rerun the consumer probes.
 [Supported versions](https://github.com/Effect-TS/tsgo#supported-package-versions)
 
@@ -87,36 +88,23 @@ To promote a warning, review its actual reports in the intended scope and record
 Set its specific `effecttsgo/<rule>` to `"error"` in `.oxlintrc.effect.json` under `rules` or a narrow override.
 Verify that the finding now fails `lint` and a legitimate example still passes. The other warnings stay advisory.
 
-### Community rules
+### Adopted Effect rules
 
-The scaffold uses `oxlint-plugin-effect` `0.32.4`. It loads `effect/noUnboundedRetry` only under
-`apps/api/src/**/*.ts`, excluding fixtures and test or spec files. Production API retries can consume
-resources indefinitely. This rule catches recognizable unbounded schedules. A bounded policy supplies
-`times` or a recognized bound in the schedule. Apply the same rule to a retrofit only in the directories
-whose retries the project expects to bound. [Community rules](https://github.com/cevr/effect-oxlint#recommended-rules)
+The rule list, scopes, Effect UI settings, rules not adopted and the enforcer map are in
+[effect-rules.md](./effect-rules.md). Plugin facts:
 
-Place each variant in a temporary `.ts` file in that scope and run `lint`.
+| Plugin | Source | Pin |
+| --- | --- | --- |
+| `anti-slop`, `anti-slop-effect` | Vendored in `tools/oxlint/anti-slop/` from K-Mistele/anti-slop `82550e3` (MIT) | `UPSTREAM.sha256` |
+| `effect` | `oxlint-plugin-effect` (cevr) | `0.32.4` |
+| `enfect` | `@enfect/oxlint` | `0.11.0` |
 
-Invalid, `lint` exits nonzero with `effect/noUnboundedRetry`.
-
-```ts
-import { Effect, Schedule } from "effect"
-
-declare const fetchData: Effect.Effect<string, "Unavailable">
-export const fetchWithRetry = Effect.retry(fetchData, Schedule.spaced("1 second"))
-```
-
-Valid, `lint` succeeds.
-
-```ts
-import { Effect, Schedule } from "effect"
-
-declare const fetchData: Effect.Effect<string, "Unavailable">
-export const fetchWithRetry = Effect.retry(fetchData, {
-  schedule: Schedule.spaced("1 second"),
-  times: 3,
-})
-```
+- Plugin files are TypeScript. Oxlint loads them through Node type stripping: Node ≥22.18 for local runs and CI.
+- `jsPlugins` are set per override, with explicit `name` and `specifier`. Paths are relative to the config file.
+- `tools/` is in `ignorePatterns` (lint, Effect lint), `.oxfmtrc.json` (`tools/oxlint`) and `knip.json`, so vendored
+  files stay byte-identical to upstream.
+- Check the vendored copy: `cd tools/oxlint/anti-slop && sha256sum -c UPSTREAM.sha256`.
+- Probes for each rule: [effect-rules.md](./effect-rules.md#prove-each-rule).
 
 ### Consumer probes
 
@@ -128,6 +116,10 @@ imports and remove it after the check.
 | `Effect.log("forgotten")` as a standalone expression | `lint` fails with `effecttsgo/floating-effect`. |
 | `export const preview = Effect.succeed(undefined)` | `lint` succeeds and emits `effecttsgo/effect-succeed-with-undefined` once. `typecheck` succeeds without that diagnostic. |
 | `console.log("probe")` in scaffold API source, or a known violation of an existing retrofit rule | `lint` fails with the baseline rule. |
+| `Effect.retry(fetchData, Schedule.spaced("1 second"))` in `apps/api/src` | `lint` fails with `anti-slop-effect(no-unbounded-retry)`. With `{ schedule, times: 3 }` it passes. |
+| `document.getElementById("root")!` in `apps/*/src/main.ts` | `lint` passes. The same line in another file fails `typescript(no-non-null-assertion)`. |
 
 From this skill repository, run `node --test setup-ts-quality-stack/tests/effect-lint.test.mjs` with the pinned
-Bun and Node versions. The suite installs a temporary consumer and exercises its public commands.
+Bun and Node versions. The suite installs a temporary consumer and exercises its public commands: the vendored
+hash check, all 17 bad probes in `tests/fixtures/effect-rules/bad/`, the compliant server file, and the Effect UI
+fixture in `tests/fixtures/effect-ui/` (lint, typecheck, unit tests, knip).

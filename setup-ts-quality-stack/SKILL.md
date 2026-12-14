@@ -2,6 +2,8 @@
 name: setup-ts-quality-stack
 description: Scaffold a new Bun + Turborepo TypeScript monorepo (apps/web, apps/api, packages/core, packages/ui) or retrofit an existing repo with the TypeScript-first quality stack. Includes oxfmt, type-aware oxlint, dependency-cruiser deep-module boundaries (package.json#exports as public API, SWC for TS 7), knip, a 5.5k-token file-size guard, staged-content git hooks, Vitest property and Stryker mutation testing, Turbo caching, CI, and a judgement-only CODING_STANDARDS.md. User-invoked.
 disable-model-invocation: true
+metadata:
+  version: 1.1.0
 ---
 
 # Setup TypeScript Quality Stack
@@ -45,6 +47,7 @@ oxfmt `internalPattern`, oxlint `@org/**`, `transpilePackages`). Then copy into 
 | --- | --- |
 | `oxfmtrc.json`, `oxlintrc.json` | `.oxfmtrc.json`, `.oxlintrc.json` |
 | `oxlintrc.effect.json`, `lint-effect.mjs` | `.oxlintrc.effect.json`, `scripts/lint-effect.mjs` |
+| `anti-slop/` (whole folder, with `LICENSE`, `ATTRIBUTION.md`, `UPSTREAM.sha256`) | `tools/oxlint/anti-slop/` |
 | `dependency-cruiser.workspaces.cjs` | `.dependency-cruiser.cjs` |
 | `knip.json` | `knip.json` |
 | `check-file-size.mjs`, `check-workspace-deps.mjs`, `staged-files.mjs`, `check-quality.mjs` | `scripts/` |
@@ -86,7 +89,8 @@ declare test tooling in **each** workspace that uses it.
 
 For TS + Effect, install `typescript`, `@effect/tsgo`, `oxlint` and `oxlint-tsgolint` at the root as a compatible
 set. Use the scaffold pins or verify the installed versions. Use the same TypeScript version in the root and
-workspaces. If adopting a community rule, install `oxlint-plugin-effect` and its Effect peer at the lint root.
+workspaces. For the adopted Effect rules, also install `oxlint-plugin-effect`, `@enfect/oxlint` and `@oxlint/plugins` at the lint
+root. `@oxlint/plugins` must equal the `oxlint` version. The vendored plugin files need Node ≥22.18.
 Match the workspaces' Effect version under an isolated linker.
 [Effect compatibility matrix](https://github.com/Effect-TS/tsgo#supported-package-versions)
 
@@ -106,9 +110,17 @@ rules by `name`, keep the repo's stricter settings, and report every conflict an
      `node scripts/lint-effect.mjs`. In retrofit, append the consumer's `run lint:effect` command to its
      existing `lint` using `&&`, preserving existing rules, CLI flags and warning thresholds. Keep ordinary
      `tsc` in `typecheck`. If the Effect editor plugin is configured, set its `diagnostics` option to `false`.
-   - Include the community override only where its rule was selected. The scaffold opts into
-     `effect/noUnboundedRetry` for API production TypeScript. Choose the actual consumer scope and prove a
-     valid case and a blocked case for every rule before adopting it as an error.
+   - Copy `templates/anti-slop/` to `tools/oxlint/anti-slop/`. Keep it byte-identical: verify with
+     `sha256sum -c UPSTREAM.sha256` there. Add `tools/` to the ignore lists of lint and Effect lint,
+     `tools/oxlint` to the formatter ignore and `tools/oxlint/**` to knip.
+   - The Effect override in `.oxlintrc.json` enables 14 rules at error for `apps/*/src` and `packages/*/src`
+     (tests excluded). Set its `files` to the consumer's real production paths. List the consumer's runtime
+     entrypoints in the second override. Rule list, Effect UI settings and rules not adopted:
+     [references/effect-rules.md](./references/effect-rules.md). Prove a valid case and a blocked case for
+     every rule with the probes in `tests/fixtures/effect-rules/`.
+   - For an Effect UI app, silence `effecttsgo/experimental-api-usage` with the override in
+     `references/effect-rules.md#effect-ui`.
+   - The adopted Effect rules replace `effect/noUnboundedRetry`. Remove it from a retrofit config.
    - Run the Effect probes with `lint` and `typecheck`. Review advisory findings before promoting a rule.
      [Effect lint and consumer probes](./references/toolchain-notes.md#effect-lint)
 3. **`.dependency-cruiser.cjs`**: use `dependency-cruiser.workspaces.cjs` for monorepos, or
@@ -222,7 +234,8 @@ and a documentary PR report the expected jobs. Observe an applicable failure at 
 ## 8. Standards and context pointers
 
 1. Copy `templates/CODING_STANDARDS.md` and fill in its project-specific Database & Security section.
-   - Zero mechanical rules: anything automatable moves to tooling.
+   - Zero mechanical rules: anything automatable moves to tooling. Effect items that a rule now holds are in the
+     enforcer map of [references/effect-rules.md](./references/effect-rules.md#enforcer-map).
    - The template already carries the `uncomplect` judgement rules: behaviour defined once, pure core, deletability, retries, lifecycle.
 2. In `CLAUDE.md` if it exists (else `AGENTS.md`, creating it), add one-line pointers:
    - `CODING_STANDARDS.md`;
@@ -280,6 +293,9 @@ and watch it pass. The skill is finished only when all of them have been observe
    - an `import type` into another package's `src/lib/` fails `entrypoint-boundary`;
    - a runtime cycle fails `no-circular`;
    - a layering breach (`packages/core` importing `@org/ui`) fails its layering rule.
+   - Effect rules: copy each `tests/fixtures/effect-rules/bad/*.ts` into `apps/api/src/`. `lint` (or `lint:effect` for
+     `tag-dispatch`, `catch-if-tag`, `run-inside-effect`) must fail with the rule named in
+     [references/effect-rules.md](./references/effect-rules.md). `good/server.ts` must pass. Delete each probe.
 3. **Size**: an oversized scratch file fails `lint:size` with the deep-module guidance. Delete it.
 4. **Turbo cache**: run `typecheck`, `test:unit` and `build`, then edit only `packages/core/src`. The `apps/api`
    tasks must be cache **misses**.
